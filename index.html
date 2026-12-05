@@ -264,6 +264,13 @@ button.loc-shelf{cursor:pointer}.loc-shelf-occupied{background:#f5f3ff;border-co
 @media(prefers-reduced-motion:reduce){.loc-overlay *{scroll-behavior:auto!important}}
 .loc-layout-editor{width:min(1120px,100%)}.loc-editor-toolbar{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px}.loc-editor-toolbar>.loc-btn{font-size:12px;min-height:42px;padding:8px 12px}.loc-editor-workspace{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:16px;align-items:start;margin-bottom:14px}.loc-editor-stage{min-width:0;position:sticky;top:0}.loc-editor-selector-label{display:flex;flex-direction:column;gap:6px;font-size:11px;color:var(--text2,#5a6a7e);margin-bottom:10px}.loc-editor-selector{font-size:13px}.loc-editor-map{aspect-ratio:1.1;min-height:340px;margin-bottom:0;user-select:none;-webkit-user-select:none}.loc-editor-object{position:absolute;min-width:0;min-height:0}.loc-editor-zone{z-index:1}.loc-editor-rack{z-index:3}.loc-editor-zone.loc-editor-selected{z-index:2}.loc-editor-rack.loc-editor-selected{z-index:4}.loc-editor-move{position:absolute;inset:0;width:100%;height:100%;border:2px solid #94a3b8;border-radius:6px;background:#e2e8f0;color:#334155;padding:5px;font-family:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:grab;touch-action:none;overflow:hidden;user-select:none;-webkit-user-select:none}.loc-editor-zone>.loc-editor-move{border:2px dashed #0d9488;background:rgba(153,246,228,.38);color:#0f766e;justify-content:flex-start;align-items:flex-start;text-align:left}.loc-editor-selected>.loc-editor-move{border:3px solid #2563eb;box-shadow:0 0 0 2px rgba(37,99,235,.2)}.loc-editor-caption{font-size:13px;line-height:1.35;overflow-wrap:anywhere;max-width:100%}.loc-editor-subcaption{font-size:9px;line-height:1.4;max-width:100%;overflow:hidden;white-space:nowrap}.loc-editor-resize{display:none;position:absolute;right:-4px;bottom:-4px;width:36px;height:36px;border:2px solid white;border-radius:9px;background:#2563eb;color:#fff;font-size:22px;font-weight:700;line-height:1;cursor:nwse-resize;touch-action:none;box-shadow:0 2px 5px #0003;z-index:2;font-family:inherit}.loc-editor-selected>.loc-editor-resize{display:block}.loc-editor-dragging>.loc-editor-move{cursor:grabbing}.loc-editor-move:focus-visible,.loc-editor-resize:focus-visible{outline:3px solid #7ca8ef;outline-offset:3px}.loc-editor-empty{position:absolute;inset:35% 10% auto;text-align:center;white-space:pre-line;font-size:13px;line-height:1.8;color:#64748b;pointer-events:none}.loc-editor-inspector{border:1px solid var(--border,#e3e8ef);border-radius:12px;padding:0 13px 13px;background:var(--surface2,#f7f9fc);min-width:0}.loc-editor-inspector>.loc-section-title{font-size:14px;overflow-wrap:anywhere}.loc-editor-geometry{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}.loc-editor-nudges,.loc-editor-sizing{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:10px}.loc-editor-nudges>.loc-btn,.loc-editor-sizing>.loc-btn{padding:6px 2px;font-size:10px;min-height:42px}.loc-editor-sizing{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:6px}.loc-editor-sizing>.loc-btn{font-size:11px}.loc-editor-wide{width:100%;margin-top:10px;font-size:12px}.loc-editor-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:10px}.loc-editor-split>.loc-btn{padding:8px 4px;font-size:11px;min-height:44px}.loc-layout-editor .loc-check-label{padding-top:4px}.loc-editor-toolbar>.loc-btn:disabled{opacity:.45}.loc-editor-inspector .loc-input{font-size:15px}
 @media(max-width:720px){.loc-editor-workspace{grid-template-columns:minmax(0,1fr);gap:12px}.loc-editor-stage{position:static}.loc-editor-map{aspect-ratio:1.2;min-height:270px;max-height:48dvh}.loc-editor-inspector{padding:0 12px 12px}.loc-editor-inspector>.loc-section-title{margin-top:12px}.loc-editor-toolbar{gap:6px}.loc-editor-toolbar>.loc-btn{padding:8px 10px;min-height:44px}.loc-editor-resize{width:40px;height:40px;right:-3px;bottom:-3px}.loc-editor-caption{font-size:12px}.loc-editor-subcaption{font-size:8px}.loc-editor-nudges>.loc-btn{font-size:12px;min-height:44px}.loc-editor-sizing>.loc-btn{font-size:12px;min-height:44px}.loc-editor-selector{font-size:14px}.loc-editor-split>.loc-btn{font-size:12px}.loc-floor-zone-label{font-size:10px;padding:5px}}
+/* Location view only: linked map/list selection and orphan warnings. */
+.loc-floor-pin-active{background:#2563eb;box-shadow:0 0 0 4px #bfdbfe,0 2px 5px #1e3a8a55}
+.loc-view-detail-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}.loc-view-detail-head>.loc-section-title{margin:12px 0 6px}.loc-view-detail-head>.loc-link-btn{flex:none}
+.loc-view-map,.loc-map-detail,.loc-map-detail .loc-shelf-occupied{scroll-margin-block:12px}
+.loc-view-row{width:100%;font-family:inherit;touch-action:manipulation;text-align:left;background:var(--surface,#fff);color:var(--text,#1a202c);cursor:pointer;align-items:center;min-height:48px}.loc-view-row:hover{background:var(--accent-bg,#f5f3ff);border-color:#a78bfa}.loc-view-row:focus-visible{outline:3px solid #c4b5fd;outline-offset:2px}
+.loc-view-location-name{display:flex;align-items:center;gap:9px;min-width:0;overflow-wrap:anywhere}.loc-view-pin-badge{display:grid;place-items:center;flex:none;width:27px;height:31px;border:2px solid #fff;border-radius:50% 50% 50% 3px;background:#ea580c;color:#fff;font-weight:750;box-shadow:0 1px 4px #7c2d1233}.loc-view-rack-badge{flex:none;padding:3px 6px;border:1px solid #a78bfa;border-radius:6px;background:#ede9fe;color:#6d28d9;font-weight:700;font-size:11px}
+.loc-view-orphan{flex-wrap:wrap;border-color:#fca5a5;background:var(--red-bg,#fef2f2);color:var(--red,#dc2626)}.loc-view-orphan-help{flex-basis:100%;font-size:11px;line-height:1.5}
 
 .la-current{margin:8px 0 4px;padding:9px 11px;background:var(--accent-bg,#eef6ff);border-radius:9px;font-size:12px;line-height:1.55;color:var(--text,#1a2737)}
 .la-current-title{font-size:11px;font-weight:700;color:var(--text2,#536277);margin-bottom:3px}.la-note{display:block;font-size:11px;color:var(--text3,#778294);line-height:1.5}.la-allocation{display:flex;gap:6px;flex-wrap:wrap;margin:-1px 0 12px;padding:0 2px}.la-allocation>.la-current-title,.la-draft-status,.la-error{flex-basis:100%}.la-button,.la-chip{font-family:inherit;border:1px solid var(--border,#dce3ec);border-radius:7px;background:var(--surface,#fff);color:var(--text2,#536277);padding:7px 10px;font-size:11px;cursor:pointer;min-height:32px;text-align:left}.la-button:focus-visible,.la-chip:focus-visible{outline:3px solid #7ca8ef;outline-offset:2px}.la-chip{background:var(--surface2,#f5f7fa)}.la-selected{border-color:var(--accent,#286bdd);background:var(--accent-bg,#eef6ff);color:var(--accent,#286bdd);font-weight:700}.la-draft-status{font-size:11px;color:var(--green,#1f8056);padding-top:4px}.la-error{font-size:11px;color:var(--red,#b73030);line-height:1.5}.la-item-tools{display:flex;gap:7px;flex-wrap:wrap;padding:6px 0}.la-sheet-select{font-family:inherit;font-size:12px;max-width:100%;padding:6px;border:1px solid var(--border,#ddd);border-radius:6px}.la-product-tools{display:flex;gap:4px;flex-wrap:wrap;width:100%;margin-top:5px}.prod-item:has(.la-product-tools){flex-wrap:wrap}.la-history-detail{font-size:10px;line-height:1.55;margin-top:5px;color:var(--text2,#536277);white-space:normal}.la-location-history{margin:18px 10px;padding:12px;background:var(--surface2,#f6f8fb);border:1px solid var(--border,#ddd);border-radius:10px}.la-location-history h3{font-size:13px;margin:0 0 8px}.la-location-history-row{font-size:11px;line-height:1.5;padding:9px 0;border-top:1px solid var(--border,#ddd)}.la-outbox{position:fixed;left:10px;right:10px;top:8px;max-width:600px;margin:auto;z-index:990;background:#fff3d2;border:1px solid #e1ae38;color:#604408;border-radius:9px;box-shadow:0 4px 20px #0002;padding:10px 12px;font-size:12px;display:flex;align-items:center;gap:10px;justify-content:space-between}.la-row-picker{position:fixed;inset:0;background:#0006;z-index:1100;display:flex;align-items:center;justify-content:center;padding:20px}.la-row-picker-panel{width:min(440px,100%);padding:20px;background:var(--surface,#fff);border-radius:14px;display:flex;flex-direction:column;gap:8px}.la-row-picker-panel h3{font-size:15px;margin:0 0 8px}@media(min-width:700px){.la-product-tools{width:auto;margin:0 0 0 8px}.la-current{font-size:13px}}
@@ -2594,6 +2601,50 @@ var LocationCore = (function () {
     if (loc.type === 'rack') return findRack(layout, loc.rackId).number + '번 렉 ' + loc.level + '단';
     return loc.label;
   }
+  function normalizeStateForView(row, inputLayout) {
+    if (!object(row)) fail('VALIDATION', '품목 정보를 확인해 주세요.');
+    var layout = layoutOrDefault(inputLayout), raw;
+    var keys = ['locationState', 'locationDetail', 'locationDetails', 'locationJson', '위치 상세'];
+    for (var i = 0; i < keys.length; i++) if (own(row, keys[i])) { raw = row[keys[i]]; break; }
+    if (raw === undefined && Array.isArray(row.locations)) raw = row;
+    var hasExpected = own(row, 'stockBox') || own(row, 'stockUnit');
+    var expected = {stockBox: integer(row.stockBox, '포장 재고', 0, true), stockUnit: integer(row.stockUnit, '낱개 재고', 0, true)};
+    if (raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '')) {
+      var locations = [];
+      if (expected.stockBox || expected.stockUnit) locations.push({id: UNASSIGNED_ID, type: 'unassigned', label: '위치 미등록', boxQty: expected.stockBox, unitQty: expected.stockUnit});
+      raw = {schemaVersion: 1, rowId: row.rowId || '', revision: 0, locations: locations};
+    } else {
+      if (typeof raw === 'string') {
+        try { raw = JSON.parse(raw); } catch (error) { fail('INVALID_LOCATION_DATA', '위치 상세 JSON이 손상되어 있습니다. 원본을 확인해 주세요.'); }
+      }
+      if (Array.isArray(raw)) raw = {schemaVersion: 1, rowId: row.rowId || '', revision: 0, locations: raw};
+    }
+    // Only current rack/shelf membership is relaxed; malformed state and stock totals remain strict.
+    var state = validateStateInternal(raw, hasExpected ? expected : undefined, null);
+    var floorLabels = Object.create(null);
+    raw.locations.forEach(function (entry) {
+      if (entry.type === 'floor') {
+        // Keep the normal nearest-rack fallback for a floor pin without an explicit label.
+        var floor = descriptor(entry, layout); floorLabels[floor.id] = floor.label;
+      }
+    });
+    state.locations.forEach(function (loc) {
+      if (loc.type === 'rack') {
+        var rack = findRack(layout, loc.rackId);
+        if (!rack || loc.level > rack.levels) loc.orphan = true;
+      } else if (loc.type === 'floor') loc.label = floorLabels[loc.id];
+    });
+    return state;
+  }
+  function viewLabel(input, inputLayout) {
+    var layout = layoutOrDefault(inputLayout), loc = descriptor(input, null);
+    if (loc.type === 'rack') {
+      var rack = findRack(layout, loc.rackId);
+      if (!rack) return '도면에 없는 렉 (' + loc.rackId + ') ' + loc.level + '단';
+      if (loc.level > rack.levels) return rack.number + '번 렉 ' + loc.level + '단 (도면에 없는 단)';
+    }
+    return locationLabel(input, layout);
+  }
   function summary(state, inputLayout) {
     var layout = layoutOrDefault(inputLayout), clean = validateStateInternal(state, undefined, layout);
     return clean.locations.map(function (loc) {
@@ -2741,12 +2792,14 @@ var LocationCore = (function () {
     defaultLayout: defaultLayout,
     validateLayout: validateLayout,
     normalizeState: normalizeState,
+    normalizeStateForView: normalizeStateForView,
     validateState: validateState,
     totals: totals,
     summary: summary,
     applyOperation: applyOperation,
     inverseOperation: inverseOperation,
     locationLabel: locationLabel,
+    viewLabel: viewLabel,
     nearestRackLabel: nearestRackLabel,
     rackLocationId: rackLocationId
   };
@@ -2915,6 +2968,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
     var rackEntries = new Map(), floorEntries = new Map();
     entries.forEach(function (entry) {
       var loc = entry.location;
+      if (loc.orphan) return;
       if (loc.type === 'rack') {
         if (!rackEntries.has(loc.rackId)) rackEntries.set(loc.rackId, []);
         rackEntries.get(loc.rackId).push(entry);
@@ -2937,8 +2991,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
     });
     var pinNumber = 0;
     floorEntries.forEach(function (matches) {
-      var loc = matches[0].location, pin = button(String(++pinNumber), null, 'loc-floor-pin');
-      pin.setAttribute('aria-label', label(loc, layout) + (options.readOnly ? ' 위치 보기' : ' 선택'));
+      var loc = matches[0].location, number = options.pinNumbers ? options.pinNumbers[loc.id] : ++pinNumber;
+      var pin = button(String(number), null, 'loc-floor-pin' + (options.selectedPinId === loc.id ? ' loc-floor-pin-active' : ''));
+      pin.setAttribute('aria-label', (options.pinNumbers ? number + '번 핀 ' : '') + label(loc, layout) + (options.readOnly ? ' 위치 보기' : ' 선택'));
       pin.style.left = (loc.x * 100) + '%'; pin.style.top = (loc.y * 100) + '%';
       pin.title = label(loc, layout);
       pin.addEventListener('click', function (event) { event.stopPropagation(); if (options.onPin) options.onPin(loc, matches); });
@@ -2954,9 +3009,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
     container.appendChild(room);
     return room;
   }
-  function shelfPanel(container, rack, entries, onSelect) {
+  function shelfPanel(container, rack, entries, onSelect, onMap) {
     var front = el('div', 'loc-shelf-front');
-    front.appendChild(el('h3', 'loc-section-title', rack.number + '번 렉 · 앞에서 본 모습'));
+    var title = el('h3', 'loc-section-title', rack.number + '번 렉 · 앞에서 본 모습');
+    if (onMap) {
+      var head = el('div', 'loc-view-detail-head');
+      head.append(title, button('↑ 도면', onMap, 'loc-link-btn')); front.appendChild(head);
+    } else front.appendChild(title);
     for (var level = rack.levels; level >= 1; level--) {
       (function (currentLevel) {
         var matches = entries.filter(function (entry) { return entry.location.level === currentLevel; });
@@ -2998,47 +3057,140 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
   async function view(options) {
     options = options || {};
     var layout = resolveLayout(options.layout), rows = clone(options.rows || []);
+    var selectedRackId = null, selectedPinId = null, expandedMap = false, initialRender = true;
+    var orphanHelp = '도면 설정에서 렉을 복구하거나 관리자에게 확인하세요.';
+    // Validate before opening a modal; corrupt JSON or totals must still fail.
+    var states = rows.map(function (row) { return core().normalizeStateForView(row, layout); });
     var dialog = modal('위치 확인', typeof options.onManage === 'function' ? '보관 위치를 확인하고, 변경이 필요하면 해당 품목의 수정·이동을 선택하세요.' : '조회 전용 · 도면을 눌러도 위치와 재고는 바뀌지 않습니다.');
     async function editRow(row) {
+      var previousFocus = document.activeElement;
       dialog.error(''); dialog.setBusy(true);
       try {
         var updated = await options.onManage(clone(row));
         if (updated) { if (updated.layout) layout = resolveLayout(updated.layout); if (Array.isArray(updated.rows)) rows = clone(updated.rows); }
         dialog.setBusy(false); if (updated) render();
       } catch (error) { dialog.setBusy(false); dialog.error(errorText(error)); }
+      finally {
+        // The child dialog closes while this view's controls are still disabled.
+        if (dialog.panel.isConnected && !dialog.panel.contains(document.activeElement)) {
+          var target = previousFocus && previousFocus.isConnected && !previousFocus.disabled ? previousFocus : dialog.panel.querySelector('.loc-close');
+          if (target) target.focus({preventScroll: true});
+        }
+      }
     }
     function render() {
-    dialog.body.replaceChildren();
-    var entries = [];
-    rows.forEach(function (row) { var state = row.locationState || core().normalizeState(row, layout); live(state).forEach(function (loc) { entries.push({ location: loc, rowLabel: row.name || '', row: row }); }); });
-    var temp = temporaryNote(layout); if (temp) dialog.body.appendChild(temp);
-    var detail = el('div', 'loc-map-detail');
-    map(dialog.body, { layout: layout, entries: entries, readOnly: true,
-      onRack: function (rack, matches) { detail.replaceChildren(); shelfPanel(detail, rack, matches, null); },
-      onPin: function (loc, matches) {
-        detail.replaceChildren(); detail.appendChild(el('h3', 'loc-section-title', label(loc, layout)));
-        matches.forEach(function (entry) { detail.appendChild(notice(entry.rowLabel + ' · ' + quantityText(entry.location, entry.row))); });
-      }
-    });
-    dialog.body.appendChild(detail);
-    rows.forEach(function (row) {
-      var group = el('section', 'loc-location-group');
-      group.appendChild(el('h3', 'loc-section-title', (row.name || '품목') + (row.unitLabel ? ' · ' + row.unitLabel : '')));
-      var state = row.locationState || core().normalizeState(row, layout), locations = live(state);
-      if (!locations.length) group.appendChild(notice('현재 보관 중인 재고가 없습니다.', 'muted'));
-      locations.forEach(function (loc) {
-        var line = el('div', 'loc-read-row'); line.append(el('span', '', label(loc, layout)), el('strong', '', quantityText(loc)));
-        if (loc.type === 'unassigned') line.classList.add('loc-unassigned');
-        group.appendChild(line);
+      states = rows.map(function (row) { return core().normalizeStateForView(row, layout); });
+      dialog.body.replaceChildren();
+      var entries = [], pinNumbers = Object.create(null), nextPin = 0;
+      rows.forEach(function (row, index) {
+        live(states[index]).forEach(function (loc) {
+          if (loc.type === 'unassigned' || loc.orphan) return;
+          entries.push({location: loc, rowLabel: row.name || '', row: row});
+          if (loc.type === 'floor' && !pinNumbers[loc.id]) pinNumbers[loc.id] = ++nextPin;
+        });
       });
-      if (typeof options.onManage === 'function' && !row.isNew && locations.length) {
-        var edit = button('수정·이동', function () { return editRow(row); }, 'loc-btn loc-btn-secondary');
-        edit.setAttribute('aria-label', (row.name || '품목') + (row.unitLabel ? ' ' + row.unitLabel : '') + ' 위치 수정·이동');
-        group.appendChild(edit);
+      var rackIds = Array.from(new Set(entries.filter(function (entry) { return entry.location.type === 'rack'; }).map(function (entry) { return entry.location.rackId; })));
+      if (initialRender && rackIds.length === 1 && !nextPin) selectedRackId = rackIds[0];
+      initialRender = false;
+      if (selectedRackId && !layout.racks.some(function (rack) { return rack.id === selectedRackId; })) selectedRackId = null;
+      if (selectedPinId && !pinNumbers[selectedPinId]) selectedPinId = null;
+      var mapHost = el('div', 'loc-view-map'), detail = el('div', 'loc-map-detail');
+      var showMap = entries.length > 0 || expandedMap;
+      if (!entries.length) {
+        dialog.body.appendChild(notice('아직 보관 위치가 등록되지 않았습니다. 수정·이동에서 위치를 지정하세요.', 'muted'));
+        if (!expandedMap) {
+          var expand = button('도면 보기', function () {
+            expandedMap = true; showMap = true; expand.remove(); drawMap();
+            var room = mapHost.querySelector('.loc-map'); room.tabIndex = -1; room.focus({preventScroll: true});
+            toMap();
+          }, 'loc-btn loc-btn-secondary');
+          dialog.body.appendChild(expand);
+        }
       }
-      dialog.body.appendChild(group);
-    });
-    if (!rows.length) dialog.body.appendChild(notice('표시할 위치 정보가 없습니다.', 'muted'));
+      dialog.body.append(mapHost, detail);
+      function toMap() { mapHost.scrollIntoView({block: 'start', behavior: 'smooth'}); }
+      function drawMap() {
+        var restoreMapFocus = mapHost.contains(document.activeElement);
+        mapHost.replaceChildren();
+        if (!showMap) return;
+        var temp = temporaryNote(layout); if (temp) mapHost.appendChild(temp);
+        map(mapHost, {layout: layout, entries: entries, readOnly: true, pinNumbers: pinNumbers,
+          selectedRackId: selectedRackId, selectedPinId: selectedPinId,
+          onRack: function (rack) { selectRack(rack, true); },
+          onPin: function (loc) { selectPin(loc, false); }
+        });
+        if (restoreMapFocus) {
+          var selected = mapHost.querySelector('.loc-rack-selected, .loc-floor-pin-active');
+          if (selected) selected.focus({preventScroll: true});
+        }
+      }
+      function selectRack(rack, scroll) {
+        selectedRackId = rack.id; selectedPinId = null;
+        drawMap(); detail.replaceChildren();
+        shelfPanel(detail, rack, entries.filter(function (entry) { return entry.location.type === 'rack' && entry.location.rackId === rack.id; }), null, toMap);
+        if (scroll) {
+          detail.scrollIntoView({block: 'start', behavior: 'smooth'});
+          var occupied = detail.querySelector('.loc-shelf-occupied');
+          if (occupied) occupied.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+        }
+      }
+      function selectPin(loc, fromList, scroll) {
+        selectedRackId = null; selectedPinId = loc.id;
+        drawMap(); detail.replaceChildren();
+        var head = el('div', 'loc-view-detail-head');
+        head.append(el('h3', 'loc-section-title', core().viewLabel(loc, layout)), button('↑ 도면', toMap, 'loc-link-btn'));
+        detail.appendChild(head);
+        entries.filter(function (entry) { return entry.location.type === 'floor' && entry.location.id === loc.id; }).forEach(function (entry) {
+          detail.appendChild(notice(entry.rowLabel + ' · ' + quantityText(entry.location, entry.row)));
+        });
+        if (scroll !== false) {
+          if (fromList) toMap();
+          else detail.scrollIntoView({block: 'start', behavior: 'smooth'});
+        }
+      }
+      if (selectedRackId && showMap) selectRack(layout.racks.find(function (rack) { return rack.id === selectedRackId; }), false);
+      else if (selectedPinId && showMap) {
+        var selected = entries.find(function (entry) { return entry.location.id === selectedPinId; });
+        selectPin(selected.location, false, false);
+      } else drawMap();
+      rows.forEach(function (row, index) {
+        var group = el('section', 'loc-location-group'), locations = live(states[index]);
+        var hasOrphan = locations.some(function (loc) { return loc.orphan; });
+        group.appendChild(el('h3', 'loc-section-title', (row.name || '품목') + (row.unitLabel ? ' · ' + row.unitLabel : '')));
+        if (!locations.length) group.appendChild(notice('현재 보관 중인 재고가 없습니다.', 'muted'));
+        locations.forEach(function (loc) {
+          var rack = loc.type === 'rack' && !loc.orphan ? layout.racks.find(function (item) { return item.id === loc.rackId; }) : null;
+          var interactive = loc.type !== 'unassigned' && !loc.orphan;
+          var line = interactive ? button('', function () { if (rack) selectRack(rack, true); else selectPin(loc, true); }, 'loc-read-row loc-view-row') : el('div', 'loc-read-row');
+          var name = el('span', 'loc-view-location-name');
+          var badgeText = loc.type === 'floor' ? String(pinNumbers[loc.id]) : rack ? rack.number + '번' : '';
+          if (interactive) {
+            name.appendChild(el('span', loc.type === 'floor' ? 'loc-view-pin-badge' : 'loc-view-rack-badge', badgeText));
+            var spokenBadge = loc.type === 'floor' ? (pinNumbers[loc.id] <= 20 ? String.fromCodePoint(0x245f + pinNumbers[loc.id]) : pinNumbers[loc.id] + '번 핀') + ' ' : '';
+            line.setAttribute('aria-label', spokenBadge + core().viewLabel(loc, layout) + ', ' + quantityText(loc) + ' 위치 보기');
+          }
+          name.appendChild(el('span', '', core().viewLabel(loc, layout)));
+          line.append(name, el('strong', '', quantityText(loc)));
+          if (loc.type === 'unassigned') line.classList.add('loc-unassigned');
+          if (loc.orphan) {
+            line.classList.add('loc-view-orphan'); line.setAttribute('role', 'note');
+            line.appendChild(el('span', 'loc-view-orphan-help', orphanHelp));
+          }
+          group.appendChild(line);
+        });
+        if (typeof options.onManage === 'function' && !row.isNew && locations.length) {
+          var edit = button('수정·이동', function () { return editRow(row); }, 'loc-btn loc-btn-secondary');
+          edit.setAttribute('aria-label', (row.name || '품목') + (row.unitLabel ? ' ' + row.unitLabel : '') + ' 위치 수정·이동');
+          edit.disabled = hasOrphan;
+          group.appendChild(edit);
+          if (hasOrphan) {
+            var help = notice(orphanHelp, 'danger'); help.id = 'loc-orphan-help-' + (++sequence);
+            edit.setAttribute('aria-describedby', help.id); group.appendChild(help);
+          }
+        }
+        dialog.body.appendChild(group);
+      });
+      if (!rows.length) dialog.body.appendChild(notice('표시할 위치 정보가 없습니다.', 'muted'));
     }
     render();
     dialog.footer.appendChild(button('닫기', function () { dialog.close(null); }, 'loc-btn loc-btn-primary'));
@@ -3665,7 +3817,7 @@ var LocationApp = (function () {
   }
   async function view(rows) {
     if (!Array.isArray(rows)) rows = [rows];
-    function currentRows() { return rows.map(function (row) { var current = resolve(identity(row), row.name) || row; return Object.assign({}, current, {locationState: C.normalizeState(current, layout)}); }); }
+    function currentRows() { return rows.map(function (row) { var current = resolve(identity(row), row.name) || row; return Object.assign({}, current, {locationState: C.normalizeStateForView(current, layout)}); }); }
     return U.view({layout: layout, rows: currentRows(), onManage: async function (row) {
       assertWritable(); var current = resolve(identity(row), row.name);
       if (!current) fail('품목 목록을 새로고침한 뒤 위치를 다시 확인해 주세요.', 'ROW_NOT_FOUND');
