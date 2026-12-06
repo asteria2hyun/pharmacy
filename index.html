@@ -3904,9 +3904,11 @@ var LocationApp = (function () {
         var mode = current.context.mode, idsToClear = current.context.items || [];
         var remaining = list(mode).filter(function (item) { return idsToClear.indexOf(String(item.id)) < 0; });
         if (mode === 'in') pendingIn = remaining; else pendingOut = remaining;
+        // Replace completed cards before refresh can decorate the now-empty list.
+        renderPending(mode);
       }
       if (current.context && current.context.edit) { var modal = document.getElementById('prod-edit-modal'); if (modal) modal.remove(); }
-      storeOutbox(null); await refresh(); redraw(); showToast('시트에 저장했습니다.', 'ok'); return data;
+      storeOutbox(null); await refresh(); showToast('시트에 저장했습니다.', 'ok'); return data;
     } catch (e) {
       if (outbox) { var uncertain = new Error('저장 결과를 확인하지 못했습니다. 이 창을 닫은 뒤 위쪽의 저장 결과 확인을 눌러 주세요. 같은 요청으로 결과를 다시 확인합니다.'); uncertain.code = e.code || 'SAVE_UNCERTAIN'; throw uncertain; }
       throw e;
@@ -4359,7 +4361,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.06.4', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.06.5', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
