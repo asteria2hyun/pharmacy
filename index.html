@@ -302,6 +302,7 @@ button.loc-shelf{cursor:pointer}.loc-shelf-occupied{background:#f5f3ff;border-co
 .la-out-location-row{flex-basis:100%;padding:9px 11px;background:var(--surface2,#f5f7fa);border:1px solid var(--border,#dce3ec);border-radius:10px}.la-out-location-heading{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12px;line-height:1.5;min-width:0}.la-out-location-label{font-size:11px;padding:2px 7px;color:var(--accent,#286bdd);background:var(--accent-bg,#eef6ff);border-radius:6px;overflow-wrap:anywhere}.la-out-quantity-line{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}.la-out-counter{display:flex;align-items:center;flex:none}.la-out-counter .qs-btn{min-width:34px;min-height:36px}.la-out-counter .qs-val{width:50px;min-height:36px}
 .la-out-unit-edit{font-family:inherit;font-size:10px;color:var(--text3,#778294);border:1px solid var(--border,#dce3ec);border-radius:5px;background:var(--surface,#fff);padding:3px 6px;cursor:pointer}.la-out-unit-edit:focus-visible{outline:3px solid #7ca8ef;outline-offset:2px}
 .la-out-location-label{min-width:0;max-width:100%;min-height:30px;border:0;font-family:inherit;text-align:left;cursor:pointer;touch-action:manipulation}.la-out-location-label:focus-visible{outline:3px solid #7ca8ef;outline-offset:2px}
+.la-out-stock-empty .la-out-location-label { color: var(--red, #b73030); }
 .la-in-location-row{min-width:0}.la-in-location-heading>strong{overflow-wrap:anywhere}.la-in-guidance{margin-top:5px;color:var(--accent,#286bdd)}.la-in-quantity-line>.la-note{min-width:0;overflow-wrap:anywhere}
 .la-in-add-places{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.la-in-add-places>.la-note{flex-basis:100%}
 
@@ -4227,9 +4228,13 @@ var LocationApp = (function () {
       container.appendChild(line);
     });
     if (!sources.length) {
-      var labels = state.locations.map(function (loc) { return C.locationLabel(loc, layout); });
-      (labels.length ? labels : ['현재 재고 없음']).forEach(function (label) { container.appendChild(locationViewHeading('out', item, index, row, label)); });
-      container.appendChild(node('div', 'la-error', '현재 출고할 수 있는 재고가 없습니다.'));
+      if (state.locations.length) {
+        state.locations.forEach(function (loc) { container.appendChild(locationViewHeading('out', item, index, row, C.locationLabel(loc, layout))); });
+      } else {
+        var emptyHeading = locationViewHeading('out', item, index, row, '현재 재고 없음');
+        emptyHeading.classList.add('la-out-stock-empty');
+        container.appendChild(emptyHeading);
+      }
     }
     if (sum.boxQty !== totals.boxQty || sum.unitQty !== totals.unitQty) container.appendChild(node('div', 'la-error', '입력 수량 ' + quantity(totals) + ' · 위치 지정 ' + quantity(sum) + '. 꺼낸 위치의 수량을 입력해 주세요.'));
   }
@@ -4354,7 +4359,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.06.3', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.06.4', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
