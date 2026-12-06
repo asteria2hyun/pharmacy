@@ -4361,7 +4361,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.06.5', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.06.6', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
@@ -4486,9 +4486,30 @@ var LocationApp = (function () {
   setUnitQtyIdx = function (m, id, i, value) { if (busy) return; oldSet(m, id, i, value); decoratePending(m); };
   adjExtra = function (m, id, delta) { if (busy) return; oldExtra(m, id, delta); decoratePending(m); };
   setExtra = function (m, id, value) { if (busy) return; oldSetExtra(m, id, value); decoratePending(m); };
+  function scanDisplayReady() {
+    return !sheetUrl || activeEndpoint === sheetUrl && (enabled || checked);
+  }
+  async function waitForScanDisplay(scanTab) {
+    var endpoint = sheetUrl;
+    var status = document.getElementById('lookup-' + scanTab);
+    var text = document.getElementById('lookup-' + scanTab + '-text');
+    if (text) text.textContent = '재고와 보관 위치를 불러오는 중...';
+    if (status) status.classList.add('show');
+    try { await loadAllProducts(); }
+    finally { if (status) status.classList.remove('show'); }
+    if (endpoint === sheetUrl && scanDisplayReady()) return true;
+    toast('재고와 보관 위치를 불러오지 못했습니다. 다시 시도해 주세요.');
+    return false;
+  }
+  async function scanWhenReady(scan, args, scanTab) {
+    if (busy) return toast('저장 중입니다. 완료 후 다시 시도해 주세요.');
+    if (!scanDisplayReady() && !await waitForScanDisplay(scanTab)) return;
+    if (busy) return toast('저장 중입니다. 완료 후 다시 시도해 주세요.');
+    return scan.apply(this, args);
+  }
   var oldScan = addScan, oldNameScan = addScanByName;
-  addScan = async function () { if (busy) return toast('저장 중입니다. 완료 후 스캔해 주세요.'); return oldScan.apply(this, arguments); };
-  addScanByName = async function () { if (busy) return toast('저장 중입니다. 완료 후 선택해 주세요.'); return oldNameScan.apply(this, arguments); };
+  addScan = function (barcode, scanTab) { return scanWhenReady.call(this, oldScan, arguments, scanTab || scanMode); };
+  addScanByName = function (name, scanTab) { return scanWhenReady.call(this, oldNameScan, arguments, scanTab); };
   decorateReleaseInfo();
   hydrateDisplayCache();
   setTimeout(renderOutbox, 0);
