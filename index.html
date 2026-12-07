@@ -268,6 +268,7 @@ button.loc-shelf{cursor:pointer}.loc-shelf-occupied{background:#f5f3ff;border-co
 .loc-floor-pin-active{background:#2563eb;box-shadow:0 0 0 4px #bfdbfe,0 2px 5px #1e3a8a55}
 .loc-view-detail-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}.loc-view-detail-head>.loc-section-title{margin:12px 0 6px}.loc-view-detail-head>.loc-link-btn{flex:none}
 .loc-view-map,.loc-map-detail,.loc-map-detail .loc-shelf-occupied{scroll-margin-block:12px}
+.loc-view-shelf-scroll>.loc-shelf-focused{box-shadow:0 0 0 2px inset #7654d7;background:#eee8ff}
 .loc-view-row{width:100%;font-family:inherit;touch-action:manipulation;text-align:left;background:var(--surface,#fff);color:var(--text,#1a202c);cursor:pointer;align-items:center;min-height:48px}.loc-view-row:hover{background:var(--accent-bg,#f5f3ff);border-color:#a78bfa}.loc-view-row:focus-visible{outline:3px solid #c4b5fd;outline-offset:2px}
 .loc-view-location-name{display:flex;align-items:center;gap:9px;min-width:0;overflow-wrap:anywhere}.loc-view-pin-badge{display:grid;place-items:center;flex:none;width:27px;height:31px;border:2px solid #fff;border-radius:50% 50% 50% 3px;background:#ea580c;color:#fff;font-weight:750;box-shadow:0 1px 4px #7c2d1233}.loc-view-rack-badge{flex:none;padding:3px 6px;border:1px solid #a78bfa;border-radius:6px;background:#ede9fe;color:#6d28d9;font-weight:700;font-size:11px}
 .loc-view-orphan{flex-wrap:wrap;border-color:#fca5a5;background:var(--red-bg,#fef2f2);color:var(--red,#dc2626)}.loc-view-orphan-help{flex-basis:100%;font-size:11px;line-height:1.5}
@@ -303,8 +304,16 @@ button.loc-shelf{cursor:pointer}.loc-shelf-occupied{background:#f5f3ff;border-co
 .la-out-unit-edit{font-family:inherit;font-size:10px;color:var(--text3,#778294);border:1px solid var(--border,#dce3ec);border-radius:5px;background:var(--surface,#fff);padding:3px 6px;cursor:pointer}.la-out-unit-edit:focus-visible{outline:3px solid #7ca8ef;outline-offset:2px}
 .la-out-location-label{min-width:0;max-width:100%;min-height:30px;border:0;font-family:inherit;text-align:left;cursor:pointer;touch-action:manipulation}.la-out-location-label:focus-visible{outline:3px solid #7ca8ef;outline-offset:2px}
 .la-out-stock-empty .la-out-location-label { color: var(--red, #b73030); }
-.la-in-location-row{min-width:0}.la-in-location-heading>strong{overflow-wrap:anywhere}.la-in-guidance{margin-top:5px;color:var(--accent,#286bdd)}.la-in-quantity-line>.la-note{min-width:0;overflow-wrap:anywhere}
+.la-in-location-row{min-width:0}.la-in-guidance{margin-bottom:5px;color:var(--accent,#286bdd)}
+.la-in-card-actions:has(.la-in-location-strip:not(:empty)){justify-content:space-between!important;align-items:flex-start;gap:8px}
+.la-in-card-actions>.unit-add-btn{flex:none;margin-left:auto}
+.la-in-location-strip{display:flex;flex:1;min-width:0;flex-wrap:wrap;gap:5px;padding-top:2px}.la-in-location-strip:empty{display:none}
+.la-in-location-strip>.la-in-location-label{color:var(--purple,#6b35cd);background:var(--purple-bg,#f4efff);padding:4px 9px}
+.la-in-quantity-line{margin-top:0}.la-in-quantity-line+.la-in-quantity-line{border-top:1px solid var(--border,#dce3ec);padding-top:5px;margin-top:5px}
+.la-in-quantity-description{min-width:0}.la-in-quantity-heading{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:12px;line-height:1.5}
+.la-in-quantity-name,.la-in-quantity-place{overflow-wrap:anywhere}.la-in-quantity-place{margin-bottom:3px}
 .la-in-add-places{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.la-in-add-places>.la-note{flex-basis:100%}
+.la-edit-location{margin:0 0 16px;padding:11px;border:1px solid var(--border,#dce3ec);border-radius:10px;background:var(--surface2,#f5f7fa)}.la-edit-location>.la-current{margin:5px 0 0}.la-edit-location .la-item-tools{padding:7px 0}.la-edit-location>.la-error{margin:6px 0}.la-edit-location>.la-button{margin-top:7px}.la-edit-location button:disabled{opacity:.5;cursor:default}
 
 /* location-release-styles:end */
 </style>
@@ -3057,6 +3066,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
         var matches = entries.filter(function (entry) { return entry.location.level === currentLevel; });
         var shelf = onSelect ? button('', function () { onSelect(currentLevel); }, 'loc-shelf') : el('div', 'loc-shelf');
         if (matches.length) shelf.classList.add('loc-shelf-occupied');
+        if (viewOptions && viewOptions.focusLevel === currentLevel) shelf.classList.add('loc-shelf-focused');
         if (onSelect) shelf.setAttribute('aria-label', rack.number + '번 렉 ' + currentLevel + '단 선택');
         shelf.appendChild(el('strong', 'loc-shelf-number', currentLevel + '단'));
         var contents = el('div', 'loc-shelf-contents');
@@ -3142,6 +3152,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
   async function view(options) {
     options = options || {};
     var layout = resolveLayout(options.layout), rows = clone(options.rows || []);
+    var focusLocation = options.focusLocation && clone(options.focusLocation);
     var selectedRackId = null, selectedPinId = null, expandedMap = false, initialRender = true;
     var orphanHelp = '도면 설정에서 렉을 복구하거나 관리자에게 확인하세요.';
     // Validate before opening a modal; corrupt JSON or totals must still fail.
@@ -3175,8 +3186,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
           if (loc.type === 'floor' && !pinNumbers[loc.id]) pinNumbers[loc.id] = ++nextPin;
         });
       });
+      if (focusLocation && rows.length && !entries.some(function (entry) { return entry.location.id === focusLocation.id; })) {
+        // A location picked for an arrival can be shown before any quantity is entered.
+        entries.push({location: Object.assign({}, focusLocation, {boxQty: 0, unitQty: 0}), rowLabel: '이번 입고 예정 위치', row: rows[0]});
+        if (focusLocation.type === 'floor') pinNumbers[focusLocation.id] = ++nextPin;
+      }
       var rackIds = Array.from(new Set(entries.filter(function (entry) { return entry.location.type === 'rack'; }).map(function (entry) { return entry.location.rackId; })));
-      if (initialRender && rackIds.length === 1 && !nextPin) selectedRackId = rackIds[0];
+      if (initialRender) {
+        if (focusLocation && focusLocation.type === 'rack') selectedRackId = focusLocation.rackId;
+        else if (focusLocation && focusLocation.type === 'floor') selectedPinId = focusLocation.id;
+        else if (rackIds.length === 1 && !nextPin) selectedRackId = rackIds[0];
+      }
       initialRender = false;
       if (selectedRackId && !layout.racks.some(function (rack) { return rack.id === selectedRackId; })) selectedRackId = null;
       if (selectedPinId && !pinNumbers[selectedPinId]) selectedPinId = null;
@@ -3197,7 +3217,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       dialog.body.appendChild(stage);
       function toMap() { stage.scrollIntoView({block: 'start', behavior: 'smooth'}); }
       function revealOccupiedShelf() {
-        var shelves = detail.querySelector('.loc-view-shelf-scroll'), occupied = detail.querySelector('.loc-shelf-occupied');
+        var shelves = detail.querySelector('.loc-view-shelf-scroll'), occupied = detail.querySelector('.loc-shelf-focused') || detail.querySelector('.loc-shelf-occupied');
         if (!shelves || !occupied) return;
         var viewport = shelves.getBoundingClientRect(), target = occupied.getBoundingClientRect();
         // Scroll the rack's own shelf viewport only, so the floor plan stays visible.
@@ -3218,11 +3238,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
           if (selected) selected.focus({preventScroll: true});
         }
       }
-      function selectRack(rack, scroll) {
+      function selectRack(rack, scroll, focusLevel) {
         selectedRackId = rack.id; selectedPinId = null;
         stage.classList.add('loc-view-has-detail'); stage.classList.remove('loc-view-pin-detail');
         drawMap(); detail.replaceChildren();
-        shelfPanel(detail, rack, entries.filter(function (entry) { return entry.location.type === 'rack' && entry.location.rackId === rack.id; }), null, toMap, {compact: true});
+        shelfPanel(detail, rack, entries.filter(function (entry) { return entry.location.type === 'rack' && entry.location.rackId === rack.id; }), null, toMap, {compact: true, focusLevel: focusLevel});
         revealOccupiedShelf();
         if (scroll) toMap();
       }
@@ -3238,7 +3258,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
         });
         if (scroll !== false) toMap();
       }
-      if (selectedRackId && showMap) selectRack(layout.racks.find(function (rack) { return rack.id === selectedRackId; }), false);
+      if (selectedRackId && showMap) selectRack(layout.racks.find(function (rack) { return rack.id === selectedRackId; }), false, focusLocation && focusLocation.rackId === selectedRackId ? focusLocation.level : null);
       else if (selectedPinId && showMap) {
         var selected = entries.find(function (entry) { return entry.location.id === selectedPinId; });
         selectPin(selected.location, false, false);
@@ -3782,7 +3802,8 @@ var LocationApp = (function () {
   function resolve(unit, name) {
     if (unit.packageAnchor) return null;
     var candidates = allSheetProducts.filter(function (p) { return (!sheet(unit) || sheet(p) === sheet(unit)) && (rowId(unit) ? rowId(p) === rowId(unit) : p.name === name && (p.unitLabel || '묶음') === (unit.unitLabel || unit.display || '묶음')); });
-    if (!rowId(unit) && unit.mainBarcode) candidates = candidates.filter(function (p) { return p.barcode === unit.mainBarcode; });
+    var barcode = unit.mainBarcode || unit.barcode;
+    if (!rowId(unit) && typeof barcode === 'string') candidates = candidates.filter(function (p) { return (p.barcode || '') === barcode; });
     if (candidates.length > 1) fail('같은 이름과 단위의 품목이 여러 시트에 있습니다. 품목의 시트를 먼저 확인해 주세요.', 'AMBIGUOUS_ROW');
     if (!candidates.length) return null;
     var p = candidates[0]; unit.sheetName = sheet(p); unit.rowIndex = p.rowIndex; unit.rowId = rowId(p); unit.mainBarcode = p.barcode || '';
@@ -4110,11 +4131,20 @@ var LocationApp = (function () {
     selected[kind] = amount;
     saveInboundLines(item, index, row, state, lines);
     item.selectedUnit = index;
+    if (amount > 0) {
+      noteInboundIntent(item, index, 'quantity');
+      autoChooseInbound(item, index, row, state, lines);
+    }
     return amount;
   }
   async function pickInboundLocation(item, index) {
     if (busy || picking || itemBy('in', item.id) !== item) return;
     var unit = item.unitRows[index], row = pendingRow(item, index, 'in');
+    if (row.isNew && !row.packageAnchor && !String(item.name || '').trim()) {
+      focusNewInboundName(item);
+      showToast('상품명을 먼저 입력해 주세요.', 'warn');
+      return;
+    }
     var state = C.normalizeState(row, layout), originLayout = layout.revision, endpoint = sheetUrl;
     var lines = inboundLines(item, index, row, state);
     var places = new Map();
@@ -4154,50 +4184,94 @@ var LocationApp = (function () {
     var preview = C.applyOperation(empty, operation, layout);
     return Object.assign({}, row, {name: (row.name || '신규 품목') + ' · 이번 입고 예정 (확정 전)', stockBox: preview.stockBox, stockUnit: preview.stockUnit, locationState: preview.state});
   }
-  function viewPending(item, index, mode) {
+  function viewPending(item, index, mode, location) {
     var row = pendingRow(item, index, mode), totals = target(item, index), operation;
     if (mode === 'in' && (totals.boxQty || totals.unitQty)) {
       try { operation = operationFor('in', item, index, row, totals); } catch (_) {}
-      if (operation) return U.view({layout: layout, rows: [inboundPreviewRow(row, operation)]});
+      if (operation && (!location || operation.allocations.some(function (entry) { return entry.location.id === location.id; }))) {
+        return U.view({layout: layout, rows: [inboundPreviewRow(row, operation)], focusLocation: location});
+      }
     }
+    if (mode === 'in' && location) return U.view({layout: layout, rows: [row], focusLocation: location});
     return view([row]);
+  }
+  var newInboundIntents = new WeakMap();
+  function focusNewInboundName(item) {
+    if (!item || itemBy('in', item.id) !== item || busy || picking) return false;
+    var card = document.getElementById('pi-' + item.id), input = card && card.querySelector('.pi-name-input');
+    if (!input) return false;
+    input.type = 'text'; input.inputMode = 'text';
+    input.setAttribute('type', 'text'); input.setAttribute('inputmode', 'text');
+    input.setAttribute('enterkeyhint', 'done');
+    if (input.focus) input.focus({preventScroll: true});
+    if (input.scrollIntoView) input.scrollIntoView({block: 'center', inline: 'nearest'});
+    return true;
+  }
+  function noteInboundIntent(item, index, reason) {
+    if (!item || itemBy('in', item.id) !== item || !item.unitRows[index] || !String(item.name || '').trim()) return false;
+    if (reason !== 'quantity' && reason !== 'package') return false;
+    var row = pendingRow(item, index, 'in');
+    if ((!row.isNew && !item.isNew) || row.packageAnchor) return false;
+    if (reason === 'quantity') {
+      var totals = target(item, index);
+      if (!totals.boxQty && !totals.unitQty) return false;
+    }
+    newInboundIntents.set(item.unitRows[index], draftRowKey(row));
+    return true;
+  }
+  function newInboundCanAutoChoose(item, index, row) {
+    return !row.isNew && !item.isNew || !!row.packageAnchor || !!String(item.name || '').trim() && newInboundIntents.get(item.unitRows[index]) === draftRowKey(row);
   }
   function autoChooseInbound(item, index, row, state, lines) {
     if (state.locations.length || index !== (Number(item.selectedUnit) || 0) || lines.some(function (line) { return line.location; }) || busy || picking || autoScheduled) return;
+    if (!newInboundCanAutoChoose(item, index, row)) return;
     var unit = item.unitRows[index]; if (!newUnitIds.has(unit)) newUnitIds.set(unit, uuid());
     var autoKey = newUnitIds.get(unit) + ':' + draftRowKey(row) + ':' + state.revision;
     if (prompted[autoKey]) return;
-    prompted[autoKey] = true; autoScheduled = true;
+    autoScheduled = true;
     setTimeout(function () {
       autoScheduled = false;
       if (itemBy('in', item.id) !== item || item.unitRows[index] !== unit || index !== (Number(item.selectedUnit) || 0) || busy || picking) return;
+      var current;
+      try { current = pendingRow(item, index, 'in'); } catch (e) { return toast(e); }
+      if (!newInboundCanAutoChoose(item, index, current) || draftRowKey(current) !== draftRowKey(row)) return;
+      if (prompted[autoKey]) return;
+      prompted[autoKey] = true;
       pickInboundLocation(item, index).catch(toast);
     }, 0);
   }
-  function inboundControls(container, item, index, row, state, lines) {
+  function inboundControls(container, positionStrip, item, index, row, state, lines) {
     var guidanceShown = false;
     (lines || []).forEach(function (entry, lineIndex) {
       var location = entry.location, hasLocation = location && location.type !== 'unassigned';
       var existing = state.locations.find(function (loc) { return loc.id === (location ? location.id : C.UNASSIGNED_ID); });
       var placeLabel = hasLocation ? C.locationLabel(location, layout) : existing && existing.type === 'unassigned' ? '위치 미등록 · 위치 선택' : '위치 선택';
-      var line = node('div', 'la-in-location-row la-out-location-row'), heading = node('div', 'la-in-location-heading la-out-location-heading');
-      var locationButton = button(placeLabel, function () { return hasLocation ? viewPending(item, index, 'in') : pickInboundLocation(item, index); }, 'la-in-location-label la-out-location-label');
-      locationButton.setAttribute('aria-label', placeLabel + (hasLocation ? ' 보관 위치 보기' : ' 입고 위치 선택'));
-      heading.append(node('strong', '', row.unitLabel || '묶음'), locationButton);
-      if (lineIndex === 0) {
-        var editUnitButton = button('변경', function () { return editUnitSafe('in', item.id, index); }, 'la-in-unit-edit la-out-unit-edit');
-        editUnitButton.setAttribute('aria-label', (row.unitLabel || '묶음') + ' 포장 단위 변경'); heading.appendChild(editUnitButton);
+      var packageName = row.unitLabel || '묶음', line = node('div', 'la-in-location-row la-out-location-row');
+      line.setAttribute('data-location-label', placeLabel);
+      if (positionStrip) {
+        var chipLabel = item.unitRows.length > 1 ? packageName + ' · ' + placeLabel : placeLabel;
+        var locationButton = button(chipLabel, function () { return hasLocation ? viewPending(item, index, 'in', location) : pickInboundLocation(item, index); }, 'la-in-location-label la-out-location-label');
+        locationButton.setAttribute('aria-label', chipLabel + (hasLocation ? ' 보관 위치 보기' : ' 입고 위치 선택'));
+        positionStrip.appendChild(locationButton);
       }
-      line.appendChild(heading);
-      if (!hasLocation && !guidanceShown) {
+      if (lines.length > 1) line.appendChild(node('div', 'la-note la-in-quantity-place', placeLabel));
+      if (!hasLocation && !guidanceShown && (!row.isNew || row.packageAnchor || row.name)) {
         var guidance = inboundGuidance(row, state);
         if (guidance) { line.appendChild(node('div', 'la-note la-in-guidance', guidance)); guidanceShown = true; }
       }
       [['boxQty', '포장'], ['unitQty', '낱개']].forEach(function (pair) {
         var kind = pair[0], title = pair[1]; if (kind === 'unitQty' && index !== 0) return;
         var quantityLine = node('div', 'la-in-quantity-line la-out-quantity-line'), group = node('div', 'la-in-counter la-out-counter');
+        var description = node('div', 'la-in-quantity-description'), heading = node('div', 'la-in-quantity-heading');
+        heading.appendChild(node('strong', 'la-in-quantity-name', kind === 'boxQty' ? packageName : '낱개'));
+        if (kind === 'boxQty' && lineIndex === 0) {
+          var editUnitButton = button('변경', function () { return editUnitSafe('in', item.id, index); }, 'la-in-unit-edit la-out-unit-edit');
+          editUnitButton.setAttribute('aria-label', packageName + ' 포장 단위 변경');
+          heading.appendChild(editUnitButton);
+        }
+        description.append(heading, node('span', 'la-note', '재고 ' + (existing ? existing[kind] || 0 : 0) + '개'));
         var input = node('input', 'qs-val'), id = 'la-in-' + item.id + '-' + index + '-' + lineIndex + '-' + kind;
-        var lastSuccessful = count(entry[kind]), spoken = (row.unitLabel || '묶음') + ' ' + placeLabel + ' ' + title;
+        var lastSuccessful = count(entry[kind]), spoken = packageName + ' ' + placeLabel + ' ' + title;
         function update(value) {
           try { lastSuccessful = setInboundLocation(item, index, location ? location.id : null, kind, value); input.value = lastSuccessful; }
           catch (error) { input.value = lastSuccessful; toast(error); }
@@ -4207,8 +4281,7 @@ var LocationApp = (function () {
         input.id = id; input.type = 'number'; input.min = 0; input.step = 1; input.inputMode = 'numeric'; input.value = lastSuccessful;
         input.setAttribute('aria-label', spoken + ' 입고 수량'); minus.setAttribute('aria-label', spoken + ' 1개 줄이기'); plus.setAttribute('aria-label', spoken + ' 1개 늘리기');
         minus.id = id + '-minus'; plus.id = id + '-plus'; input.addEventListener('change', function () { update(input.value); });
-        quantityLine.appendChild(node('span', 'la-note', title + ' 재고 ' + (existing ? existing[kind] || 0 : 0) + '개'));
-        group.append(minus, input, plus); quantityLine.appendChild(group); line.appendChild(quantityLine);
+        group.append(minus, input, plus); quantityLine.append(description, group); line.appendChild(quantityLine);
       });
       container.appendChild(line);
     });
@@ -4293,7 +4366,16 @@ var LocationApp = (function () {
         names.forEach(function (name) { var o = node('option', '', name); o.value = name; sheetSelect.appendChild(o); }); sheetSelect.value = selectedSheet(item);
         sheetSelect.addEventListener('change', function () { item.locationSheetName = sheetSelect.value; decoratePending(mode); }); head.appendChild(sheetSelect);
       }
-      if (mode === 'in') inboundAddOptions(item);
+      var positionStrip = null;
+      if (mode === 'in') {
+        var addUnitButton = card.querySelector('.unit-add-btn');
+        if (addUnitButton) {
+          positionStrip = node('div', 'la-owned la-in-location-strip');
+          addUnitButton.parentElement.classList.add('la-in-card-actions');
+          addUnitButton.before(positionStrip);
+        }
+        inboundAddOptions(item);
+      }
       item.unitRows.forEach(function (_, index) {
         var input = document.getElementById('uqty-' + item.id + '-' + index); if (!input) return;
         var anchor = input.parentElement.parentElement, after = node('div', 'la-owned la-allocation');
@@ -4310,7 +4392,7 @@ var LocationApp = (function () {
           if (mode === 'in') {
             var lines = inboundLines(item, index, row, state);
             if (!d && lines.length === 1 && lines[0].location && (totals.boxQty || totals.unitQty)) saveInboundLines(item, index, row, state, lines);
-            inboundControls(after, item, index, row, state, lines);
+            inboundControls(after, positionStrip, item, index, row, state, lines);
             autoChooseInbound(item, index, row, state, lines);
             if (d && d.stale) after.appendChild(node('div', 'la-error', '재고가 변경되었습니다. 입고 위치를 다시 선택해 주세요.'));
           } else {
@@ -4381,7 +4463,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.07', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.07.1', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
@@ -4438,11 +4520,82 @@ var LocationApp = (function () {
   function openSpecificEdit(row) {
     editTarget = identity(row); original.openEdit(row.barcode, row.name);
     [['edit-name', row.name], ['edit-barcode', row.barcode || ''], ['edit-unit', row.unitLabel || ''], ['edit-stockbox', row.stockBox || 0], ['edit-stockunit', row.stockUnit || 0], ['edit-memo', row.memo || '']].forEach(function (pair) { var input = document.getElementById(pair[0]); if (input) input.value = pair[1]; });
+    var modal = document.getElementById('prod-edit-modal'), stock = document.getElementById('edit-stockbox');
+    if (!modal || !stock || !stock.parentElement || !stock.parentElement.parentElement) return;
+    var section = node('section', 'la-edit-location'); section.setAttribute('aria-label', '수정 중인 단위의 보관 위치');
+    modal._laEditContext = {endpoint: sheetUrl, target: identity(row), row: clone(row), section: section, shownBox: String(row.stockBox || 0), shownUnit: String(row.stockUnit || 0), nested: false, quantityConflict: false, notice: ''};
+    stock.parentElement.parentElement.after(section);
+    renderEditLocation(modal, row);
+  }
+  function editLocationRow(modal) {
+    var context = modal && modal._laEditContext;
+    if (!context || context.endpoint !== sheetUrl) fail('시트 연결이 바뀌었습니다. 품목 수정 창을 다시 열어 주세요.', 'ENDPOINT_CHANGED');
+    var row = resolve(context.target, context.target.name);
+    if (!row) fail('수정할 품목을 찾지 못했습니다. 품목 수정 창을 다시 열어 주세요.', 'ROW_NOT_FOUND');
+    return row;
+  }
+  function syncEditLocation(modal, row, useCurrentQuantities) {
+    var context = modal._laEditContext, box = modal.querySelector('#edit-stockbox'), unit = modal.querySelector('#edit-stockunit');
+    if (!box || !unit) return;
+    var changed = Number(row.stockBox || 0) !== Number(context.row.stockBox || 0) || Number(row.stockUnit || 0) !== Number(context.row.stockUnit || 0);
+    var typed = String(box.value) !== context.shownBox || String(unit.value) !== context.shownUnit;
+    if (useCurrentQuantities || changed && !typed) {
+      box.value = row.stockBox || 0; unit.value = row.stockUnit || 0;
+      context.shownBox = String(box.value); context.shownUnit = String(unit.value); context.quantityConflict = false;
+      context.notice = '현재 재고 수량을 반영했습니다. 상품명·단위·참고사항 입력은 유지됩니다.';
+    } else if (changed) {
+      context.quantityConflict = true;
+      context.notice = '재고가 변경되었습니다. 입력한 수량은 보관했습니다. 현재 재고 수량을 적용한 뒤 필요한 수량을 다시 입력해 주세요.';
+    }
+    context.row = clone(row); context.target = identity(row); editTarget = identity(row);
+    renderEditLocation(modal, row);
+  }
+  function renderEditLocation(modal, row) {
+    var context = modal._laEditContext, section = context.section;
+    section.replaceChildren(); section.appendChild(node('div', 'la-current-title', '보관 위치 · ' + (row.unitLabel || '묶음')));
+    var state;
+    try { state = C.normalizeStateForView(row, layout); }
+    catch (error) { section.appendChild(node('div', 'la-error', message(error))); return; }
+    var locations = state.locations, orphan = locations.some(function (loc) { return loc.orphan; });
+    var summary = locations.map(function (loc) { return C.viewLabel(loc, layout) + ' · ' + quantity(loc); }).join(' / ') || '현재 재고 없음';
+    var confirm = button(summary, function () { return openEditLocation(modal, false, confirm); }, 'la-current la-location-card');
+    confirm.setAttribute('aria-label', (row.unitLabel || '묶음') + ' 보관 위치 확인: ' + summary); section.appendChild(confirm);
+    var tools = node('div', 'la-item-tools'), modify = button('위치 수정·이동', function () { return openEditLocation(modal, true, modify); });
+    modify.disabled = !locations.length || orphan || !enabled || busy || !!outbox || outboxCorrupt;
+    tools.appendChild(modify); section.appendChild(tools);
+    section.appendChild(node('div', 'la-note', orphan ? '도면 설정에서 렉을 복구하거나 관리자에게 확인하세요.' : !locations.length ? '재고가 없는 품목은 입고할 때 보관 위치를 지정합니다.' : '위치 변경은 적용할 때 저장됩니다. 입력 중인 상품 정보는 아래 저장 버튼으로 반영됩니다.'));
+    if (context.notice) section.appendChild(node('div', context.quantityConflict ? 'la-error' : 'la-note', context.notice));
+    if (context.quantityConflict) section.appendChild(button('현재 재고 수량 적용', function () { syncEditLocation(modal, editLocationRow(modal), true); }));
+  }
+  async function openEditLocation(modal, modify, trigger) {
+    var context = modal._laEditContext;
+    if (!context || context.nested) return;
+    var row = editLocationRow(modal); context.nested = true;
+    // Keep the original controls and their unsaved text intact beneath the child.
+    var previousInert = modal.inert; modal.inert = true;
+    try {
+      if (modify) await manage(row);
+      else if (enabled && !busy && !outbox && !outboxCorrupt) await view([row]);
+      else await U.view({layout: layout, rows: [row]});
+    } finally {
+      context.nested = false; modal.inert = previousInert;
+      if (modal.isConnected) {
+        try { syncEditLocation(modal, editLocationRow(modal), false); }
+        catch (error) { context.section.appendChild(node('div', 'la-error', message(error))); }
+        var focus = trigger && trigger.isConnected ? trigger : context.section.querySelector('button');
+        if (focus) focus.focus({preventScroll: true});
+      }
+    }
   }
   async function saveEdit(barcode, name) {
     try {
-      if (!await ensureWriteCapability()) return await original.saveEdit(barcode, name);
+      var editModal = document.getElementById('prod-edit-modal'), context = editModal && editModal._laEditContext;
+      if (context && context.nested) fail('위치 창을 닫은 뒤 상품 정보를 저장해 주세요.');
+      if (context) editLocationRow(editModal);
+      if (!await ensureWriteCapability()) { if (context) fail('현재 연결에서는 위치 재고를 수정할 수 없습니다. 품목 수정 창을 다시 열어 주세요.'); return await original.saveEdit(barcode, name); }
+      if (context && document.getElementById('prod-edit-modal') !== editModal) return;
       assertWritable(); var p = editTarget && resolve(editTarget, editTarget.name); if (!p) fail('품목을 다시 열어 주세요.');
+      if (context) { p = editLocationRow(editModal); syncEditLocation(editModal, p, false); if (context.quantityConflict) fail('현재 재고 수량을 확인한 뒤 저장해 주세요.', 'CONFLICT'); }
       function value(id) { return document.getElementById(id).value.trim(); }
       var metadata = {name: value('edit-name'), barcode: value('edit-barcode'), unitLabel: value('edit-unit'), memo: value('edit-memo')}; if (!metadata.name) fail('상품명을 입력하세요.');
       var totals = {boxQty: count(value('edit-stockbox')), unitQty: count(value('edit-stockunit'))};
@@ -4483,7 +4636,9 @@ var LocationApp = (function () {
         await metadataPost({action: 'addUnitRow', originalRow: identity(anchor), rowId: rowId(anchor), sheetName: sheet(anchor), barcode: anchor.barcode, name: anchor.name, unitLabel: label, afterRowIndex: anchor.rowIndex});
         if (!resolve(unit, item.name)) fail('추가한 단위가 확인되지 않았습니다. 새로고침해 주세요.');
       }
-      item.unitRows.push(unit); item.selectedUnit = item.unitRows.length - 1; item.showAddPanel = false; renderPending(mode);
+      item.unitRows.push(unit); item.selectedUnit = item.unitRows.length - 1; item.showAddPanel = false;
+      if (mode === 'in') noteInboundIntent(item, item.selectedUnit, 'package');
+      renderPending(mode);
     } catch (e) { toast(e); }
   }
   async function editUnitSafe(mode, id, index) {
@@ -4500,7 +4655,9 @@ var LocationApp = (function () {
       if (!row.isNew) await metadataPost({action: 'updateProduct', originalRow: identity(row), sheetName: sheet(row), rowIndex: row.rowIndex, rowId: rowId(row), unitLabel: label});
       var parsed = parseUnit(label);
       unit.unitLabel = label; unit.display = parsed.display; unit.unitQty = parsed.qty;
-      delete drafts[draftKey(mode, item, index)]; renderPending(mode);
+      delete drafts[draftKey(mode, item, index)];
+      if (mode === 'in') { item.selectedUnit = index; noteInboundIntent(item, index, 'package'); }
+      renderPending(mode);
     } catch (e) { toast(e); }
   }
   jsonpFetch = async function (url) {
@@ -4564,7 +4721,13 @@ var LocationApp = (function () {
     if (busy) return toast('저장 중입니다. 완료 후 다시 시도해 주세요.');
     if (!scanDisplayReady() && !await waitForScanDisplay(scanTab)) return;
     if (busy) return toast('저장 중입니다. 완료 후 다시 시도해 주세요.');
-    return scan.apply(this, args);
+    var before = scanTab === 'in' ? pendingIn.slice() : null;
+    var result = await scan.apply(this, args);
+    if (before) {
+      var added = pendingIn.find(function (item) { return before.indexOf(item) < 0 && !String(item.name || '').trim(); });
+      if (added) focusNewInboundName(added);
+    }
+    return result;
   }
   var oldScan = addScan, oldNameScan = addScanByName;
   addScan = function (barcode, scanTab) { return scanWhenReady.call(this, oldScan, arguments, scanTab || scanMode); };
