@@ -294,6 +294,69 @@ button.loc-shelf{cursor:pointer}.loc-shelf-occupied{background:#f5f3ff;border-co
 /* Map/picker captions and draft-only layout validation. */
 .loc-map>.loc-floor-zone-caption{position:absolute;z-index:4;display:block;border-radius:3px;background:rgba(248,250,252,.93);padding:2px;pointer-events:none;line-height:1.2;overflow-wrap:anywhere;word-break:keep-all}
 .loc-map>.loc-floor-pin:disabled{opacity:1;cursor:default}
+
+/* The exterior lanes surround an independent interior coordinate system. */
+.loc-map-surround{display:grid;grid-template-columns:var(--loc-map-left,0px) minmax(0,1fr) var(--loc-map-right,0px);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:". top ." "left room right" ". bottom .";width:100%;min-width:0;margin:0 0 8px}
+.loc-map-surround>.loc-map{grid-area:room;min-width:0;margin:0;border-color:#475569;border-bottom-width:3px}
+.loc-map-surround>.loc-map-has-entrance{overflow:visible}
+.loc-view-has-detail>.loc-view-map>.loc-map-surround{flex:1;min-height:0;min-width:0;margin:0}
+.loc-view-has-detail>.loc-view-map>.loc-map-surround>.loc-map{min-height:0;aspect-ratio:auto;height:auto}
+.loc-outdoor-lane{display:flex;min-width:0;min-height:0}
+.loc-outdoor-lane-left,.loc-outdoor-lane-right{flex-direction:column}
+.loc-outdoor-lane-left{grid-area:left}
+.loc-outdoor-lane-right{grid-area:right}
+.loc-outdoor-lane-top{grid-area:top}
+.loc-outdoor-lane-bottom{grid-area:bottom}
+.loc-outdoor-lane-top,.loc-outdoor-lane-bottom{height:var(--loc-lane-depth,44px)}
+.loc-outdoor-zone{position:relative;min-width:0;min-height:0;flex:1;box-sizing:border-box;border:2px dashed #c2410c;border-radius:7px;background:repeating-linear-gradient(135deg,#fff7ed 0 6px,#ffedd5 6px 11px);color:#9a3412}
+.loc-outdoor-lane-left>.loc-outdoor-zone,.loc-outdoor-lane-right>.loc-outdoor-zone{width:max(44px,var(--loc-zone-depth));min-height:44px}
+.loc-outdoor-lane-left>.loc-outdoor-zone{margin-inline-start:auto}
+.loc-outdoor-lane-right>.loc-outdoor-zone{margin-inline-end:auto}
+.loc-outdoor-lane-top>.loc-outdoor-zone,.loc-outdoor-lane-bottom>.loc-outdoor-zone{height:max(44px,var(--loc-zone-depth));min-width:44px}
+.loc-outdoor-lane-top>.loc-outdoor-zone{margin-block-start:auto}
+.loc-outdoor-lane-bottom>.loc-outdoor-zone{margin-block-end:auto}
+.loc-outdoor-target{position:absolute;inset:-2px;z-index:1;display:block;appearance:none;background:none;border:0;border-radius:7px;padding:0;cursor:crosshair;touch-action:manipulation}
+.loc-outdoor-target:focus-visible{outline:3px solid #c2410c;outline-offset:2px}
+.loc-outdoor-tag,.loc-outdoor-caption{position:absolute;z-index:2;pointer-events:none;white-space:nowrap;line-height:1.2}
+.loc-outdoor-tag{top:3px;left:50%;transform:translateX(-50%);padding:2px 3px;border-radius:3px;background:#fed7aa;font-size:8px;font-weight:650}
+.loc-outdoor-caption{padding:2px 3px;border-radius:4px;background:#fff7ed;font-size:12px}
+.loc-outdoor-lane-left .loc-outdoor-caption,.loc-outdoor-lane-right .loc-outdoor-caption{top:var(--loc-caption-offset,43%);left:50%;transform:translateX(-50%);writing-mode:vertical-rl;text-orientation:upright}
+.loc-outdoor-lane-top .loc-outdoor-tag,.loc-outdoor-lane-bottom .loc-outdoor-tag{left:3px;transform:none}
+.loc-outdoor-lane-top .loc-outdoor-caption,.loc-outdoor-lane-bottom .loc-outdoor-caption{top:50%;left:var(--loc-caption-offset,40%);transform:translateY(-50%)}
+.loc-outdoor-zone .loc-outdoor-pin{left:clamp(14px,var(--loc-pin-x),calc(100% - 14px));top:clamp(15px,var(--loc-pin-y),calc(100% - 15px));width:28px;height:30px;transform:translate(-50%,-50%)}
+.loc-outdoor-zone .loc-outdoor-pin:disabled{opacity:1;cursor:default}
+.loc-map-fixture{position:absolute;z-index:5;display:flex;align-items:center;justify-content:center;gap:3px;border:1.5px solid #b91c1c;border-radius:5px;background:#fee2e2;color:#991b1b;pointer-events:none;box-sizing:border-box;overflow:visible}
+.loc-map-fixture-hydrant{flex-direction:column}
+.loc-map-fixture-icon{display:grid;place-items:center;width:14px;height:14px;flex:0 0 auto;border-radius:50%;background:#b91c1c;color:#fff;font-size:9px;line-height:1}
+.loc-map-fixture-name{font-size:9px;font-weight:750;line-height:1;white-space:nowrap}
+.loc-map-fixture-hydrant .loc-map-fixture-name{writing-mode:vertical-rl;text-orientation:upright}
+.loc-map-entrance{position:absolute;z-index:5;pointer-events:none;color:#9a3412}
+.loc-map-entrance-left,.loc-map-entrance-right{top:var(--loc-door-start);height:var(--loc-door-width);width:var(--loc-door-width)}
+.loc-map-entrance-left{left:-3px}
+.loc-map-entrance-right{right:-3px}
+.loc-map-entrance-top,.loc-map-entrance-bottom{left:var(--loc-door-start);width:var(--loc-door-width);height:var(--loc-door-width)}
+.loc-map-entrance-top{top:-3px}
+.loc-map-entrance-bottom{bottom:-3px}
+.loc-map-entrance-gap{position:absolute;display:block;background:#f8fafc}
+.loc-map-entrance-left>.loc-map-entrance-gap,.loc-map-entrance-right>.loc-map-entrance-gap{top:0;bottom:0;width:4px}
+.loc-map-entrance-left>.loc-map-entrance-gap{left:0}
+.loc-map-entrance-right>.loc-map-entrance-gap{right:0}
+.loc-map-entrance-top>.loc-map-entrance-gap,.loc-map-entrance-bottom>.loc-map-entrance-gap{left:0;right:0;height:4px}
+.loc-map-entrance-top>.loc-map-entrance-gap{top:0}
+.loc-map-entrance-bottom>.loc-map-entrance-gap{bottom:0}
+.loc-map-entrance-swing{position:absolute;inset:1px;border:0 solid #c2410c;box-sizing:border-box}
+.loc-map-entrance-left>.loc-map-entrance-swing{border-top-width:1.5px;border-right-width:1.5px;border-radius:0 100% 0 0}
+.loc-map-entrance-right>.loc-map-entrance-swing{border-top-width:1.5px;border-left-width:1.5px;border-radius:100% 0 0 0}
+.loc-map-entrance-top>.loc-map-entrance-swing{border-left-width:1.5px;border-bottom-width:1.5px;border-radius:0 0 0 100%}
+.loc-map-entrance-bottom>.loc-map-entrance-swing{border-left-width:1.5px;border-top-width:1.5px;border-radius:100% 0 0 0}
+.loc-map-entrance-name{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:1px 2px;background:#fff7ed;border-radius:3px;font-size:9px;font-weight:700;white-space:nowrap}
+.loc-map-legend{display:flex;flex-wrap:wrap;gap:3px 10px;margin:0 0 10px;padding:0;color:#475569;list-style:none;font-size:10px;line-height:1.35}
+.loc-map-legend li{display:inline-flex;align-items:center;gap:4px;min-width:0}
+.loc-map-legend-sample{width:12px;height:12px;flex:0 0 auto;border-radius:3px}
+.loc-map-legend-outdoor{border:1px dashed #c2410c;background:#ffedd5}
+.loc-map-legend-fixture{border:1px solid #b91c1c;background:#fee2e2}
+.loc-map-legend-entrance{border:1px solid #c2410c;border-radius:0 100% 0 0}
+.loc-view-has-detail .loc-map-legend{flex:none;margin:3px 0 0}
 .loc-layout-editor .loc-input-invalid{border:2px solid var(--red,#dc2626);box-shadow:0 0 0 1px #fecaca}
 .loc-layout-editor .loc-input-invalid:focus-visible{outline-color:var(--red,#dc2626)}
 .loc-editor-validation:empty,.loc-editor-blockers:empty{display:none}
@@ -304,6 +367,23 @@ button.loc-shelf{cursor:pointer}.loc-shelf-occupied{background:#f5f3ff;border-co
 .loc-manage-dialog .loc-move-quantity{padding:12px;border:1px solid var(--border,#e3e8ef);border-radius:11px;min-width:0}.loc-manage-dialog .loc-move-choices{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}.loc-manage-dialog .loc-move-choices>.loc-btn{flex:1;min-width:64px}.loc-manage-dialog .loc-move-choices>.loc-selected{border-color:var(--accent,#7c3aed);color:var(--accent,#7c3aed);background:var(--accent-bg,#f5f3ff)}.loc-manage-dialog .loc-move-choices>.loc-link-btn{width:100%}.loc-manage-dialog .loc-move-counter{display:grid;grid-template-columns:42px minmax(0,1fr) 42px;gap:6px}.loc-manage-dialog .loc-move-counter>.loc-btn{padding:6px;font-size:19px}.loc-manage-dialog .loc-move-counter>.loc-input{text-align:center;min-width:0}.loc-manage-dialog .loc-move-counter>.loc-input:disabled{opacity:1;background:var(--surface2,#f7f9fc);color:var(--text2,#5a6a7e)}.loc-manage-dialog .loc-move-summary{margin-top:12px}.loc-manage-dialog .loc-move-merge>.loc-notice:last-child{margin-bottom:0}.loc-move-confirm .loc-notice{font-size:14px;line-height:1.8;overflow-wrap:anywhere}
 @media(max-width:520px){.loc-manage-dialog .loc-quantity-fields{grid-template-columns:1fr}.loc-manage-dialog .loc-move-quantity{padding:10px}.loc-manage-dialog .loc-move-choices>.loc-link-btn{width:auto}.loc-view-location-line>.loc-view-move{font-size:12px}}
 .toast.la-location-toast{z-index:5000;white-space:normal;overflow-wrap:anywhere;line-height:1.6;border-radius:12px;max-width:calc(100% - 24px);width:max-content}
+
+/* Map editor controls for wall features and indoor fixtures. */
+.loc-editor-map-area .loc-map-surround{margin-bottom:0}
+.loc-editor-toolbar>.loc-btn[hidden]{display:none}
+.loc-editor-map-select{position:absolute;inset:0;width:100%;height:100%;z-index:7;pointer-events:auto;cursor:pointer;border:0;border-radius:4px;background:transparent;padding:0}
+.loc-editor-map-select[aria-pressed="true"],.loc-editor-map-select:focus-visible{outline:2px solid #2563eb;outline-offset:-2px}
+.loc-editor-fixture{z-index:6}
+.loc-editor-fixture.loc-editor-selected{z-index:7}
+.loc-editor-fixture>.loc-editor-resize{right:-32px;bottom:-32px}
+.loc-editor-map:has(.loc-editor-fixture.loc-editor-selected){overflow:visible}
+.loc-editor-fixture>.loc-editor-move{border:2px solid #d63d44;border-radius:4px;background:#fef2f2;color:#991b1b;padding:1px;gap:2px}
+.loc-editor-fixture.loc-editor-selected>.loc-editor-move{outline:2px solid #2563eb;outline-offset:1px}
+.loc-editor-fixture .loc-editor-caption{font-size:10px}
+.loc-editor-hydrant>.loc-editor-move::before{content:"";width:6px;height:6px;min-height:6px;border-radius:50%;background:#dc2626}
+.loc-editor-hydrant .loc-editor-caption{writing-mode:vertical-rl;text-orientation:upright;white-space:nowrap;font-size:9px}
+.loc-editor-fixture-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.loc-editor-overlap-warning{color:#854d0e;padding:6px 8px;border-radius:6px;background:#fffbeb}
 
 .la-current{margin:8px 0 4px;padding:9px 11px;background:var(--accent-bg,#eef6ff);border-radius:9px;font-size:12px;line-height:1.55;color:var(--text,#1a2737)}
 .la-current-title{font-size:11px;font-weight:700;color:var(--text2,#536277);margin-bottom:3px}.la-note{display:block;font-size:11px;color:var(--text3,#778294);line-height:1.5}.la-allocation{display:flex;gap:6px;flex-wrap:wrap;margin:-1px 0 12px;padding:0 2px}.la-allocation>.la-current-title,.la-draft-status,.la-error{flex-basis:100%}.la-button,.la-chip{font-family:inherit;border:1px solid var(--border,#dce3ec);border-radius:7px;background:var(--surface,#fff);color:var(--text2,#536277);padding:7px 10px;font-size:11px;cursor:pointer;min-height:32px;text-align:left}.la-button:focus-visible,.la-chip:focus-visible{outline:3px solid #7ca8ef;outline-offset:2px}.la-chip{background:var(--surface2,#f5f7fa)}.la-selected{border-color:var(--accent,#286bdd);background:var(--accent-bg,#eef6ff);color:var(--accent,#286bdd);font-weight:700}.la-draft-status{font-size:11px;color:var(--green,#1f8056);padding-top:4px}.la-error{font-size:11px;color:var(--red,#b73030);line-height:1.5}.la-item-tools{display:flex;gap:7px;flex-wrap:wrap;padding:6px 0}.la-sheet-select{font-family:inherit;font-size:12px;max-width:100%;padding:6px;border:1px solid var(--border,#ddd);border-radius:6px}.la-product-tools{display:flex;gap:4px;flex-wrap:wrap;width:100%;margin-top:5px}.prod-item:has(.la-product-tools){flex-wrap:wrap}.la-history-detail{font-size:10px;line-height:1.55;margin-top:5px;color:var(--text2,#536277);white-space:normal}.la-location-history{margin:18px 10px;padding:12px;background:var(--surface2,#f6f8fb);border:1px solid var(--border,#ddd);border-radius:10px}.la-location-history h3{font-size:13px;margin:0 0 8px}.la-location-history-row{font-size:11px;line-height:1.5;padding:9px 0;border-top:1px solid var(--border,#ddd)}.la-outbox{position:fixed;left:10px;right:10px;top:8px;max-width:600px;margin:auto;z-index:990;background:#fff3d2;border:1px solid #e1ae38;color:#604408;border-radius:9px;box-shadow:0 4px 20px #0002;padding:10px 12px;font-size:12px;display:flex;align-items:center;gap:10px;justify-content:space-between}.la-row-picker{position:fixed;inset:0;background:#0006;z-index:1100;display:flex;align-items:center;justify-content:center;padding:20px}.la-row-picker-panel{width:min(440px,100%);padding:20px;background:var(--surface,#fff);border-radius:14px;display:flex;flex-direction:column;gap:8px}.la-row-picker-panel h3{font-size:15px;margin:0 0 8px}@media(min-width:700px){.la-product-tools{width:auto;margin:0 0 0 8px}.la-current{font-size:13px}}
@@ -332,6 +412,24 @@ button.loc-shelf{cursor:pointer}.loc-shelf-occupied{background:#f5f3ff;border-co
 .la-in-add-places{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.la-in-add-places>.la-note{flex-basis:100%}
 .la-edit-location{margin:0 0 16px;padding:11px;border:1px solid var(--border,#dce3ec);border-radius:10px;background:var(--surface2,#f5f7fa)}.la-edit-location>.la-current{margin:5px 0 0}.la-edit-location .la-item-tools{padding:7px 0}.la-edit-location>.la-error{margin:6px 0}.la-edit-location>.la-button{margin-top:7px}.la-edit-location button:disabled{opacity:.5;cursor:default}
 .la-legacy-loose-hidden{display:none!important}.la-single-count-edit{grid-template-columns:1fr!important}.la-legacy-loose-notice{flex-basis:100%;color:var(--text2,#536277)}
+.la-unassigned-filter{margin:0 0 10px;min-height:36px}
+.la-unassigned-empty{text-align:center;padding:28px 12px;color:var(--text3,#778294);font-size:13px}
+.la-unassigned-dashboard{grid-column:1/-1;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;font:inherit;color:var(--text,#1e293b);cursor:pointer}
+.la-unassigned-dashboard .dash-label,.la-unassigned-dashboard .dash-num{margin:0}
+.la-unassigned-dashboard .dash-num{font-size:22px}
+.la-unassigned-dashboard:focus-visible,.la-inbound-completion-close:focus-visible{outline:3px solid #7ca8ef;outline-offset:2px}
+.la-inbound-completion{margin:0 0 12px;display:flex;align-items:center;gap:8px;padding:8px 9px;background:var(--surface,#fff);border:1px solid #66967a;border-radius:12px;color:var(--text,#1e293b);font-size:12px}
+.la-inbound-completion p{flex:1;min-width:0;margin:0;line-height:1.45;overflow-wrap:anywhere}
+.la-inbound-completion .la-button{flex:none;min-height:44px;font-weight:700;white-space:nowrap}
+.la-inbound-completion-close{flex:none;min-width:32px;min-height:44px;border:0;border-radius:6px;background:transparent;color:var(--text2,#536277);font:inherit;font-size:20px;cursor:pointer}
+.la-in-unassigned{display:inline-flex;align-items:center;padding:6px 8px;border-radius:7px;background:var(--bg,#eef2f7);color:var(--text2,#475569);font-size:12px;line-height:1.4}
+.la-in-later{border:0;background:transparent;color:var(--text2,#475569);text-decoration:underline;text-underline-offset:3px;font:inherit;font-size:12px;min-height:34px;padding:4px 5px;cursor:pointer}
+.la-in-total-row{padding:8px 10px;border-radius:10px;background:var(--surface2,#f5f7fb)}
+.la-in-optional-allocation{margin-top:5px;padding:6px 10px;border:1px solid var(--border,#e1e5ee);border-radius:9px}
+.la-in-optional-plan:not(:empty){padding:7px 2px 3px;color:var(--text2,#475569);overflow-wrap:anywhere}
+.la-in-confirm-summary{margin:5px 0 0;padding-left:17px;max-height:104px;overflow:auto;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.la-auto-inbound-setting{display:flex;align-items:center;gap:9px;margin-top:12px;padding:12px 14px;border:1px solid var(--border,#dce3ec);border-radius:10px;background:var(--surface,#fff);font-size:13px;color:var(--text,#1e293b);cursor:pointer}
+.la-auto-inbound-setting input{width:18px;height:18px;accent-color:var(--accent,#743ce8);flex:none}
 
 /* location-release-styles:end */
 </style>
@@ -2435,6 +2533,11 @@ var LocationCore = (function () {
 
   var QTY_FIELDS = ['boxQty', 'unitQty'];
   var UNASSIGNED_ID = 'unassigned';
+  var LAYOUT_SCHEMA_VERSION = 2;
+  var WALLS = ['left', 'right', 'top', 'bottom'];
+  var FIXTURE_TYPES = ['hydrant', 'pillar', 'electrical', 'other'];
+  var HYDRANT_CLEARANCE = 0.05;
+  var ENTRANCE_DEPTH = 0.04;
   var MAX_SAFE = Number.MAX_SAFE_INTEGER || 9007199254740991;
 
   function fail(code, message) {
@@ -2494,6 +2597,23 @@ var LocationCore = (function () {
   function rackKey(rackId, level) { return String(rackId) + '\u001f' + String(level); }
   function rackLocationId(rackId, level) { return 'rack:' + rackId + ':' + level; }
 
+  function layoutList(input, key, label) {
+    var list = input[key] === undefined ? [] : input[key];
+    if (!Array.isArray(list)) fail('VALIDATION', label + ' 목록을 확인해 주세요.');
+    return list;
+  }
+  function layoutItemId(input, ids, label) {
+    if (!object(input)) fail('VALIDATION', label + ' 설정을 확인해 주세요.');
+    var id = identifier(input.id, label + ' ID');
+    if (ids[id]) fail('DUPLICATE_LAYOUT_ITEM', label + ' ID는 중복될 수 없습니다.');
+    ids[id] = true;
+    return id;
+  }
+  function wall(value, label) {
+    if (WALLS.indexOf(value) === -1) fail('VALIDATION', label + ' 벽을 선택해 주세요.');
+    return value;
+  }
+
   function defaultLayout() {
     var racks = [];
     for (var side = 0; side < 2; side++) {
@@ -2503,14 +2623,15 @@ var LocationCore = (function () {
           y: 0.10 + row * 0.30, width: 0.16, height: 0.20, levels: 4});
       }
     }
-    return {schemaVersion: 1, revision: 0, temporary: true, racks: racks, floorZones: []};
+    return {schemaVersion: 1, revision: 0, temporary: true, racks: racks, floorZones: [], outdoorZones: [], fixtures: [], entrances: []};
   }
 
   function validateLayout(input) {
     if (!object(input) || !Array.isArray(input.racks)) fail('VALIDATION', '창고 도면 설정을 확인해 주세요.');
-    if (input.schemaVersion !== undefined && input.schemaVersion !== 1) fail('UNSUPPORTED_SCHEMA', '지원하지 않는 도면 형식입니다.');
+    if (input.schemaVersion !== undefined && input.schemaVersion !== 1 && input.schemaVersion !== LAYOUT_SCHEMA_VERSION) fail('UNSUPPORTED_SCHEMA', '지원하지 않는 도면 형식입니다.');
     var ids = Object.create(null), numbers = Object.create(null);
-    var result = {schemaVersion: 1, revision: integer(input.revision, '도면 버전', 0), temporary: input.temporary === true, racks: [], floorZones: []};
+    var result = {schemaVersion: input.schemaVersion || 1, revision: integer(input.revision, '도면 버전', 0), temporary: input.temporary === true,
+      racks: [], floorZones: [], outdoorZones: [], fixtures: [], entrances: []};
     input.racks.forEach(function (rack) {
       if (!object(rack)) fail('VALIDATION', '렉 설정을 확인해 주세요.');
       var id = identifier(rack.id, '렉 ID');
@@ -2519,9 +2640,10 @@ var LocationCore = (function () {
       if (ids[id] || !rack.archived && numbers[number]) fail('DUPLICATE_RACK', '렉 ID와 활성 렉 표시 번호는 중복될 수 없습니다.');
       var x = coordinate(rack.x, '렉 가로 위치'), y = coordinate(rack.y, '렉 세로 위치');
       var width = coordinate(rack.width, '렉 너비'), height = coordinate(rack.height, '렉 높이');
-      var levels = integer(rack.levels, '선반 단수', 4);
+      var levels = rack.levels === undefined ? 4 : rack.levels;
       if (width === 0 || height === 0 || x + width > 1 + 1e-10 || y + height > 1 + 1e-10) fail('VALIDATION', '렉 전체가 도면 안에 들어와야 합니다.');
-      if (levels < 1 || levels > 20) fail('VALIDATION', '선반 단수는 1~20단으로 입력해 주세요.');
+      if (!Number.isInteger(levels) || levels < 1) fail('VALIDATION', '선반 단수는 1 이상의 정수로 입력해 주세요.');
+      if (levels > 20) fail('VALIDATION', '선반 단수는 1~20단으로 입력해 주세요.');
       ids[id] = true; if (!rack.archived) numbers[number] = true;
       var storedRack={id: id, number: number, x: x, y: y, width: width, height: height, levels: levels};if(rack.archived)storedRack.archived=true;result.racks.push(storedRack);
     });
@@ -2538,6 +2660,32 @@ var LocationCore = (function () {
       zoneIds[id] = true;
       var storedZone={id: id, label: label, x: x, y: y, width: width, height: height};if(zone.archived===true)storedZone.archived=true;result.floorZones.push(storedZone);
     });
+    var outdoorIds = Object.create(null);
+    layoutList(input, 'outdoorZones', '바깥 구역').forEach(function (zone) {
+      var id = layoutItemId(zone, outdoorIds, '바깥 구역');
+      var width = coordinate(zone.width === undefined ? 0.12 : zone.width, '바깥 구역 폭');
+      if (width === 0) fail('VALIDATION', '바깥 구역 폭은 0보다 커야 합니다.');
+      result.outdoorZones.push({id: id, name: text(zone.name, '바깥 구역 이름', 120, false),
+        wall: wall(zone.wall === undefined ? 'left' : zone.wall, '바깥 구역'), width: width,
+        description: text(zone.description, '바깥 구역 설명', 240, true)});
+    });
+    var fixtureIds = Object.create(null);
+    layoutList(input, 'fixtures', '지시물').forEach(function (fixture) {
+      var id = layoutItemId(fixture, fixtureIds, '지시물');
+      if (FIXTURE_TYPES.indexOf(fixture.type) === -1) fail('VALIDATION', '지시물 종류를 선택해 주세요.');
+      var x = coordinate(fixture.x, '지시물 가로 위치'), y = coordinate(fixture.y, '지시물 세로 위치');
+      var w = coordinate(fixture.w, '지시물 너비'), h = coordinate(fixture.h, '지시물 높이');
+      if (w === 0 || h === 0 || x + w > 1 + 1e-10 || y + h > 1 + 1e-10) fail('VALIDATION', '지시물 전체가 도면 안에 들어와야 합니다.');
+      result.fixtures.push({id: id, type: fixture.type, name: text(fixture.name, '지시물 이름', 120, false), x: x, y: y, w: w, h: h});
+    });
+    var entranceIds = Object.create(null);
+    layoutList(input, 'entrances', '출입문').forEach(function (entry) {
+      var id = layoutItemId(entry, entranceIds, '출입문');
+      var position = coordinate(entry.position, '출입문 위치'), width = coordinate(entry.width, '출입문 폭');
+      if (width === 0 || position + width > 1 + 1e-10) fail('VALIDATION', '출입문 전체가 벽 길이 안에 들어와야 합니다.');
+      result.entrances.push({id: id, wall: wall(entry.wall, '출입문'), position: position, width: width});
+    });
+    if (result.outdoorZones.length || result.fixtures.length || result.entrances.length) result.schemaVersion = LAYOUT_SCHEMA_VERSION;
     return result;
   }
   function layoutOrDefault(layout) { return validateLayout(layout === undefined ? defaultLayout() : layout); }
@@ -2545,14 +2693,52 @@ var LocationCore = (function () {
     for (var i = 0; i < layout.racks.length; i++) if (layout.racks[i].id === id) return layout.racks[i];
     return null;
   }
+  function findOutdoorZone(layout, id) {
+    for (var i = 0; i < layout.outdoorZones.length; i++) if (layout.outdoorZones[i].id === id) return layout.outdoorZones[i];
+    return null;
+  }
+  function rectangleDistance(x, y, rect, width, height) {
+    var dx = Math.max(rect.x - x, 0, x - rect.x - width);
+    var dy = Math.max(rect.y - y, 0, y - rect.y - height);
+    return dx * dx + dy * dy;
+  }
+  function floorPlacementIssueInLayout(x, y, layout) {
+    var hydrant = layout.fixtures.some(function (fixture) {
+      return fixture.type === 'hydrant' && rectangleDistance(x, y, fixture, fixture.w, fixture.h) <= HYDRANT_CLEARANCE * HYDRANT_CLEARANCE;
+    });
+    if (hydrant) return '소화전 앞은 비워 두어야 합니다. 다른 지점을 선택해 주세요.';
+    var marked = layout.fixtures.find(function (fixture) { return rectangleDistance(x, y, fixture, fixture.w, fixture.h) === 0; });
+    if (marked) return marked.name + ' 표시 구역에는 재고를 놓을 수 없습니다. 다른 지점을 선택해 주세요.';
+    var entrance = layout.entrances.some(function (entry) {
+      var vertical = entry.wall === 'left' || entry.wall === 'right';
+      var along = vertical ? y : x, across = vertical ? x : y;
+      var distance = entry.wall === 'left' || entry.wall === 'top' ? across : 1 - across;
+      return distance <= ENTRANCE_DEPTH && along >= entry.position && along <= entry.position + entry.width;
+    });
+    return entrance ? '출입문에는 재고를 놓을 수 없습니다. 다른 지점을 선택해 주세요.' : '';
+  }
+  function floorPlacementIssue(x, y, inputLayout) {
+    return floorPlacementIssueInLayout(coordinate(x, '핀 가로 위치'), coordinate(y, '핀 세로 위치'), layoutOrDefault(inputLayout));
+  }
+  function layoutWarnings(inputLayout) {
+    var layout = layoutOrDefault(inputLayout), warnings = [];
+    layout.floorZones.forEach(function (zone) {
+      if (zone.archived) return;
+      layout.fixtures.forEach(function (fixture) {
+        if (zone.x < fixture.x + fixture.w && fixture.x < zone.x + zone.width &&
+            zone.y < fixture.y + fixture.h && fixture.y < zone.y + zone.height) {
+          warnings.push(zone.label + ' 바닥 구역이 ' + fixture.name + ' 지시물과 겹칩니다.');
+        }
+      });
+    });
+    return warnings;
+  }
   function nearestRackLabel(x, y, inputLayout) {
     coordinate(x, '핀 가로 위치'); coordinate(y, '핀 세로 위치');
     var layout = layoutOrDefault(inputLayout), nearest = null, distance = Infinity;
     layout.racks.forEach(function (rack) {
       if(rack.archived)return;
-      var dx = Math.max(rack.x - x, 0, x - rack.x - rack.width);
-      var dy = Math.max(rack.y - y, 0, y - rack.y - rack.height);
-      var d = dx * dx + dy * dy;
+      var d = rectangleDistance(x, y, rack, rack.width, rack.height);
       if (d < distance) { distance = d; nearest = rack; }
     });
     return nearest && distance <= 0.12 * 0.12 ? nearest.number + '번 렉 앞' : '바닥 위치';
@@ -2564,10 +2750,34 @@ var LocationCore = (function () {
     zones.sort(function(a,b){return a.width*a.height-b.width*b.height||a.id.localeCompare(b.id);});
     return zones.length?zones[0].label:nearestRackLabel(x,y,layout);
   }
-  function orphanLocation(location,layout) {var rack=location.type==='rack'&&findRack(layout,location.rackId);return location.type==='rack'&&(!rack||rack.archived||location.level>rack.levels);}
-  function layoutBlockers(previousInput,nextInput,rows) {
-    var previous=layoutOrDefault(previousInput),next=layoutOrDefault(nextInput),blockers=[];
-    (rows||[]).forEach(function(row){normalizeStateForView(row,previous).locations.forEach(function(loc){if(loc.type!=='rack')return;var before=findRack(previous,loc.rackId),after=findRack(next,loc.rackId),archiving=before&&!before.archived&&(!after||after.archived),reducing=before&&after&&!after.archived&&after.levels<before.levels&&loc.level>after.levels;if(archiving||reducing||!orphanLocation(loc,previous)&&orphanLocation(loc,next)){var identity={};['sheetName','rowIndex','rowId','name','unitLabel'].forEach(function(key){identity[key]=row[key];});blockers.push({row:identity,location:loc,boxQty:loc.boxQty,unitQty:loc.unitQty,label:viewLabel(loc,previous)});}});});return blockers;
+  function orphanLocation(location, layout) {
+    if (location.type === 'outdoor') return !findOutdoorZone(layout, location.zoneId);
+    if (location.type !== 'rack') return false;
+    var rack = findRack(layout, location.rackId);
+    return !rack || rack.archived || location.level > rack.levels;
+  }
+  function occupiedLocationChanges(location, previous, next) {
+    if (location.type === 'outdoor') {
+      var oldZone = findOutdoorZone(previous, location.zoneId), zone = findOutdoorZone(next, location.zoneId);
+      return !!(oldZone && (!zone || zone.width < oldZone.width || zone.wall !== oldZone.wall));
+    }
+    if (location.type !== 'rack') return false;
+    var before = findRack(previous, location.rackId), after = findRack(next, location.rackId);
+    var archiving = before && !before.archived && (!after || after.archived);
+    var reducing = before && after && !after.archived && after.levels < before.levels && location.level > after.levels;
+    return archiving || reducing || !orphanLocation(location, previous) && orphanLocation(location, next);
+  }
+  function layoutBlockers(previousInput, nextInput, rows) {
+    var previous = layoutOrDefault(previousInput), next = layoutOrDefault(nextInput), blockers = [];
+    (rows || []).forEach(function (row) {
+      normalizeStateForView(row, previous).locations.forEach(function (loc) {
+        if (!occupiedLocationChanges(loc, previous, next)) return;
+        var identity = {};
+        ['sheetName', 'rowIndex', 'rowId', 'name', 'unitLabel'].forEach(function (key) { identity[key] = row[key]; });
+        blockers.push({row: identity, location: loc, boxQty: loc.boxQty, unitQty: loc.unitQty, label: viewLabel(loc, previous)});
+      });
+    });
+    return blockers;
   }
 
   function descriptor(input, layout) {
@@ -2587,6 +2797,11 @@ var LocationCore = (function () {
       }
       result = {id: input.id === undefined ? rackLocationId(rackId, level) : identifier(input.id, '위치 ID'),
         type: 'rack', rackId: rackId, level: level};
+    } else if (input.type === 'outdoor') {
+      var zoneId = identifier(input.zoneId, '바깥 구역 ID');
+      if (layout && !findOutdoorZone(layout, zoneId)) fail('INVALID_LOCATION', '현재 도면에 없는 바깥 구역입니다.');
+      result = {id: identifier(input.id, '핀 위치 ID'), type: 'outdoor', zoneId: zoneId,
+        x: coordinate(input.x, '바깥 구역 핀 가로 위치'), y: coordinate(input.y, '바깥 구역 핀 세로 위치')};
     } else if (input.type === 'floor') {
       result = {id: identifier(input.id, '핀 위치 ID'), type: 'floor',
         x: coordinate(input.x, '핀 가로 위치'), y: coordinate(input.y, '핀 세로 위치')};
@@ -2655,6 +2870,7 @@ var LocationCore = (function () {
     var layout = layoutOrDefault(inputLayout), loc = descriptor(input, layout);
     if (loc.type === 'unassigned') return '위치 미등록';
     if (loc.type === 'rack') return findRack(layout, loc.rackId).number + '번 렉 ' + loc.level + '단';
+    if (loc.type === 'outdoor') return findOutdoorZone(layout, loc.zoneId).name;
     return floorDisplayLabel(loc,layout);
   }
   function normalizeStateForView(row, inputLayout) {
@@ -2675,21 +2891,9 @@ var LocationCore = (function () {
       }
       if (Array.isArray(raw)) raw = {schemaVersion: 1, rowId: row.rowId || '', revision: 0, locations: raw};
     }
-    // Only current rack/shelf membership is relaxed; malformed state and stock totals remain strict.
+    // Current drawability is separate from the stored descriptors and stock totals.
     var state = validateStateInternal(raw, hasExpected ? expected : undefined, null);
-    var floorLabels = Object.create(null);
-    raw.locations.forEach(function (entry) {
-      if (entry.type === 'floor') {
-        // Keep the normal nearest-rack fallback for a floor pin without an explicit label.
-        var floor = descriptor(entry, layout); floorLabels[floor.id] = floor.label;
-      }
-    });
-    state.locations.forEach(function (loc) {
-      if (loc.type === 'rack') {
-        var rack = findRack(layout, loc.rackId);
-        if (!rack || rack.archived || loc.level > rack.levels) loc.orphan = true;
-      } else if (loc.type === 'floor') loc.label = floorLabels[loc.id];
-    });
+    state.locations.forEach(function (loc) { if (orphanLocation(loc, layout)) loc.orphan = true; });
     return state;
   }
   function viewLabel(input, inputLayout) {
@@ -2700,6 +2904,7 @@ var LocationCore = (function () {
       if(rack.archived)return rack.number+'번 렉 '+loc.level+'단 (보관 처리된 렉)';
       if (loc.level > rack.levels) return rack.number + '번 렉 ' + loc.level + '단 (도면에 없는 단)';
     }
+    if (loc.type === 'outdoor' && !findOutdoorZone(layout, loc.zoneId)) return '도면에 없는 바깥 구역 (' + loc.zoneId + ')';
     return locationLabel(input, layout);
   }
   function summary(state, inputLayout) {
@@ -2715,20 +2920,32 @@ var LocationCore = (function () {
     for (var i = 0; i < locations.length; i++) if (locations[i].id === id) return i;
     return -1;
   }
+  function sameStorageArea(a, b) {
+    return a.type === b.type &&
+      (a.type !== 'rack' || a.rackId === b.rackId && a.level === b.level) &&
+      (a.type !== 'outdoor' || a.zoneId === b.zoneId);
+  }
+  function ensurePinPlacement(location, layout) {
+    if (location.type !== 'floor') return;
+    var warning = floorPlacementIssueInLayout(location.x, location.y, layout);
+    if (warning) fail('UNSAFE_FLOOR_PLACEMENT', warning);
+  }
   function addAt(locations, input, quantity, layout) {
     var loc = descriptor(input, layout);
     var index = indexOfLocation(locations, loc.id);
     if (index >= 0) {
       var existing = locations[index];
-      if (existing.type !== loc.type || (loc.type === 'rack' && (existing.rackId !== loc.rackId || existing.level !== loc.level))) {
+      if (!sameStorageArea(existing, loc)) {
         fail('LOCATION_ID_CONFLICT', '같은 위치 ID가 다른 자리에 사용되고 있습니다.');
       }
-      // Stock changes and undo preserve the current metadata of an existing floor ID.
+      // Stock changes and undo preserve the current metadata of an existing pin ID.
+      loc = existing;
     } else if (loc.type === 'rack') {
       for (var i = 0; i < locations.length; i++) {
         if (locations[i].type === 'rack' && locations[i].rackId === loc.rackId && locations[i].level === loc.level) { index = i; break; }
       }
     }
+    ensurePinPlacement(loc, layout);
     if (index < 0) { loc.boxQty = 0; loc.unitQty = 0; locations.push(loc); index = locations.length - 1; }
     locations[index].boxQty = plus(locations[index].boxQty, quantity.boxQty);
     locations[index].unitQty = plus(locations[index].unitQty, quantity.unitQty);
@@ -2781,9 +2998,10 @@ var LocationCore = (function () {
       requireSameTotals(totals(state), beforeTotals);
     } else if (operation.kind === 'editLocation') {
       var index = indexOfLocation(state.locations, identifier(operation.locationId, '위치 ID'));
-      if (index < 0 || state.locations[index].type !== 'floor') fail('INVALID_LOCATION', '수정할 핀 위치를 찾을 수 없습니다.');
+      if (index < 0 || ['floor', 'outdoor'].indexOf(state.locations[index].type) < 0) fail('INVALID_LOCATION', '수정할 핀 위치를 찾을 수 없습니다.');
       var replacement = descriptor(operation.location, layout), old = state.locations[index];
-      if (replacement.type !== 'floor' || replacement.id !== old.id) fail('LOCATION_ID_CONFLICT', '핀 수정 시 위치 ID와 유형은 유지해야 합니다.');
+      if (!sameStorageArea(old, replacement) || replacement.id !== old.id) fail('LOCATION_ID_CONFLICT', '핀 수정 시 위치 ID와 보관 구역은 유지해야 합니다.');
+      ensurePinPlacement(replacement, layout);
       QTY_FIELDS.forEach(function (field) {
         if (own(operation.location, field) && operation.location[field] !== old[field]) fail('VALIDATION', '위치 수정으로 재고 수량을 바꿀 수 없습니다.');
       });
@@ -2791,9 +3009,20 @@ var LocationCore = (function () {
       state.locations[index] = replacement;
     } else if (operation.kind === 'adjust') {
       if (!Array.isArray(operation.locations)) fail('VALIDATION', '수정 후 위치별 재고를 모두 지정해 주세요.');
-      var previousOrphans=state.locations.filter(function(loc){return orphanLocation(loc,layout);}),adjusted=validateStateInternal({schemaVersion:state.schemaVersion,rowId:state.rowId,revision:state.revision,locations:operation.locations},requestedTotals(operation.totals),null),nextOrphans=adjusted.locations.filter(function(loc){return orphanLocation(loc,layout);});
-      if(previousOrphans.length!==nextOrphans.length||previousOrphans.some(function(loc){var match=nextOrphans.filter(function(other){return other.id===loc.id;})[0];return !match||match.rackId!==loc.rackId||match.level!==loc.level||!sameQuantity(loc,match);}))fail('ORPHAN_RECOVERY_REQUIRED','고아 위치 수량은 재고 조정으로 바꿀 수 없습니다. 정상 위치로 먼저 옮겨 주세요.');
-      state=adjusted;
+      var previousOrphans = state.locations.filter(function (loc) { return orphanLocation(loc, layout); });
+      var adjusted = validateStateInternal({schemaVersion: state.schemaVersion, rowId: state.rowId, revision: state.revision, locations: operation.locations}, requestedTotals(operation.totals), null);
+      var nextOrphans = adjusted.locations.filter(function (loc) { return orphanLocation(loc, layout); });
+      if (previousOrphans.length !== nextOrphans.length || previousOrphans.some(function (loc) {
+        var match = nextOrphans[indexOfLocation(nextOrphans, loc.id)];
+        return !match || !sameStorageArea(loc, match) || !sameQuantity(loc, match) ||
+          loc.type === 'outdoor' && (loc.x !== match.x || loc.y !== match.y);
+      })) fail('ORPHAN_RECOVERY_REQUIRED', '고아 위치 수량은 재고 조정으로 바꿀 수 없습니다. 정상 위치로 먼저 옮겨 주세요.');
+      adjusted.locations.forEach(function (loc) {
+        if (loc.type !== 'floor') return;
+        var old = state.locations[indexOfLocation(state.locations, loc.id)];
+        if (!old || old.type !== loc.type || old.x !== loc.x || old.y !== loc.y || old.boxQty < loc.boxQty || old.unitQty < loc.unitQty) ensurePinPlacement(loc, layout);
+      });
+      state = adjusted;
     } else {
       fail('UNSUPPORTED_OPERATION', '지원하지 않는 위치 재고 작업입니다.');
     }
@@ -2846,6 +3075,7 @@ var LocationCore = (function () {
 
   return {
     schemaVersion: 1,
+    layoutSchemaVersion: LAYOUT_SCHEMA_VERSION,
     UNASSIGNED_ID: UNASSIGNED_ID,
     defaultLayout: defaultLayout,
     validateLayout: validateLayout,
@@ -2860,6 +3090,8 @@ var LocationCore = (function () {
     viewLabel: viewLabel,
     nearestRackLabel: nearestRackLabel,
     floorDisplayLabel: floorDisplayLabel,
+    floorPlacementIssue: floorPlacementIssue,
+    layoutWarnings: layoutWarnings,
     layoutBlockers: layoutBlockers,
     rackLocationId: rackLocationId
   };
@@ -3017,17 +3249,54 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
   }
   function cancelButton(dialog) { return button('취소', function () { dialog.close(null); }, 'loc-btn loc-btn-secondary'); }
   function rackDescriptor(rack, level) { return { id: 'rack:' + rack.id + ':' + level, type: 'rack', rackId: rack.id, level: level }; }
-  function floorDescriptor(x, y, layout) {
-    return { id: uuid('floor:'), type: 'floor', x: Math.round(x * 10000) / 10000, y: Math.round(y * 10000) / 10000, label: '', labelMode: 'auto' };
+  function coordinate(value) { return Math.round(Math.max(0, Math.min(1, value)) * 10000) / 10000; }
+  function isPin(location) { return location.type === 'floor' || location.type === 'outdoor'; }
+  function floorDescriptor(x, y) { return {id: uuid('floor:'), type: 'floor', x: coordinate(x), y: coordinate(y), label: '', labelMode: 'auto'}; }
+  function outdoorDescriptor(zoneId, x, y) { return {id: uuid('outdoor:'), type: 'outdoor', zoneId: zoneId, x: coordinate(x), y: coordinate(y)}; }
+  function floorPlacementIssue(x, y, layout) { return core().floorPlacementIssue(coordinate(x), coordinate(y), layout); }
+  function positionBox(node, x, y, w, h) {
+    node.style.left = (x * 100) + '%'; node.style.top = (y * 100) + '%';
+    node.style.width = (w * 100) + '%'; node.style.height = (h * 100) + '%';
+  }
+  function mapLegend(outdoor, fixtures, entrances) {
+    var legend = el('ul', 'loc-map-legend'); legend.setAttribute('aria-label', '도면 범례');
+    function item(style, text) {
+      var line = el('li'), sample = el('span', 'loc-map-legend-sample ' + style);
+      sample.setAttribute('aria-hidden', 'true'); line.append(sample, el('span', '', text)); legend.appendChild(line);
+    }
+    if (outdoor.length) item('loc-map-legend-outdoor', '창고 밖 (' + outdoor.map(function (zone) { return zone.name; }).join(' · ') + ')');
+    if (fixtures.length) item('loc-map-legend-fixture', '지시물(' + Array.from(new Set(fixtures.map(function (fixture) { return fixture.name; }))).join(' · ') + ')');
+    if (entrances.length) item('loc-map-legend-entrance', '출입문');
+    return legend;
+  }
+  function mapFixture(fixture) {
+    var node = el('div', 'loc-map-fixture loc-map-fixture-' + fixture.type);
+    node.setAttribute('data-fixture-id', fixture.id); node.setAttribute('role', 'img'); node.setAttribute('aria-label', '지시물 · ' + fixture.name);
+    positionBox(node, fixture.x, fixture.y, fixture.w, fixture.h);
+    var marker = el('span', 'loc-map-fixture-icon', fixture.type === 'hydrant' ? '✚' : '•');
+    var text = el('span', 'loc-map-fixture-name', fixture.name); node.append(marker, text); node.title = fixture.name;
+    return node;
+  }
+  function mapEntrance(entrance) {
+    var node = el('div', 'loc-map-entrance loc-map-entrance-' + entrance.wall);
+    node.setAttribute('data-entrance-id', entrance.id); node.setAttribute('role', 'img'); node.setAttribute('aria-label', '출입문');
+    node.style.setProperty('--loc-door-start', (entrance.position * 100) + '%'); node.style.setProperty('--loc-door-width', (entrance.width * 100) + '%');
+    node.append(el('span', 'loc-map-entrance-gap'), el('span', 'loc-map-entrance-swing'), el('span', 'loc-map-entrance-name', '출입문'));
+    return node;
   }
   function map(container, options) {
     var layout = options.layout, entries = options.entries || [], room = el('div', 'loc-map');
+    var outdoors = layout.outdoorZones || [], fixtures = layout.fixtures || [], entrances = layout.entrances || [];
+    var expanded = outdoors.length || fixtures.length || entrances.length || options.editor;
+    var surround = expanded ? el('div', 'loc-map-surround') : null;
     room.setAttribute('role', 'group'); room.setAttribute('aria-label', options.readOnly ? '창고 도면, 조회 전용' : '창고 도면');
     room.appendChild(el('div', 'loc-room-label', '창고 · 위에서 본 모습'));
+    if (entrances.length) room.classList.add('loc-map-has-entrance');
     // Map/picker labels: separate captions can avoid pin hit areas without
     // moving the saved pin or changing its exact coordinates.
     var zoneCaptions = [];
-    (layout.floorZones || []).forEach(function (zone) {
+    (options.editor ? [] : layout.floorZones || []).forEach(function (zone) {
+      if (zone.archived) return;
       var area = el('div', 'loc-floor-zone'), caption = el('span', 'loc-floor-zone-label loc-floor-zone-caption', zone.label);
       area.style.left = (zone.x * 100) + '%'; area.style.top = (zone.y * 100) + '%';
       area.style.width = (zone.width * 100) + '%'; area.style.height = (zone.height * 100) + '%';
@@ -3035,19 +3304,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       room.append(area, caption); zoneCaptions.push({zone: zone, caption: caption});
     });
     if (options.onFloor) room.classList.add('loc-map-pick');
-    var rackEntries = new Map(), floorEntries = new Map();
+    var rackEntries = new Map(), pinEntries = new Map(), outdoorNodes = new Map(), horizontalLanes = [];
     entries.forEach(function (entry) {
       var loc = entry.location;
       if (loc.orphan) return;
       if (loc.type === 'rack') {
         if (!rackEntries.has(loc.rackId)) rackEntries.set(loc.rackId, []);
         rackEntries.get(loc.rackId).push(entry);
-      } else if (loc.type === 'floor') {
-        if (!floorEntries.has(loc.id)) floorEntries.set(loc.id, []);
-        floorEntries.get(loc.id).push(entry);
+      } else if (isPin(loc)) {
+        if (!pinEntries.has(loc.id)) pinEntries.set(loc.id, []);
+        pinEntries.get(loc.id).push(entry);
       }
     });
-    layout.racks.forEach(function (rack) {
+    (options.editor ? [] : layout.racks).forEach(function (rack) {
       if (rack.archived) return;
       var matches = rackEntries.get(rack.id) || [];
       var rackButton = button('', null, 'loc-rack' + (matches.length ? ' loc-rack-occupied' : '') + (options.selectedRackId === rack.id ? ' loc-rack-selected' : ''));
@@ -3060,28 +3329,63 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       rackButton.addEventListener('click', function (event) { event.stopPropagation(); if (options.onRack) options.onRack(rack, matches); });
       room.appendChild(rackButton);
     });
+    if (surround) {
+      surround.appendChild(room);
+      ['left', 'right', 'top', 'bottom'].forEach(function (wall) {
+        var zones = outdoors.filter(function (zone) { return zone.wall === wall; });
+        if (!zones.length) return;
+        var lane = el('div', 'loc-outdoor-lane loc-outdoor-lane-' + wall), horizontal = wall === 'top' || wall === 'bottom';
+        var width = Math.max.apply(null, zones.map(function (zone) { return zone.width; }));
+        if (horizontal) horizontalLanes.push({node: lane, width: width});
+        else surround.style.setProperty('--loc-map-' + wall, 'minmax(44px, ' + width + 'fr)');
+        zones.forEach(function (zone) {
+          var area = el('div', 'loc-outdoor-zone'), selectable = typeof options.onOutdoor === 'function' && (!options.outdoorZoneId || options.outdoorZoneId === zone.id);
+          area.setAttribute('data-outdoor-zone-id', zone.id); area.title = zone.description || zone.name;
+          area.style.setProperty('--loc-zone-depth', (zone.width / width * 100) + '%');
+          var caption = el('strong', 'loc-outdoor-caption loc-outdoor-name', zone.name);
+          area.append(el('span', 'loc-outdoor-tag', '창고 밖'), caption);
+          if (selectable) {
+            var hit = button('', function (event) {
+              var bounds = area.getBoundingClientRect(), keyboard = event.detail === 0;
+              var x = keyboard ? 0.5 : (event.clientX - bounds.left - area.clientLeft) / area.clientWidth;
+              var y = keyboard ? 0.5 : (event.clientY - bounds.top - area.clientTop) / area.clientHeight;
+              options.onOutdoor(zone, x, y);
+            }, 'loc-outdoor-target');
+            hit.setAttribute('aria-label', zone.name + ' 창고 밖 위치 선택'); area.appendChild(hit);
+          }
+          outdoorNodes.set(zone.id, {area: area, caption: caption}); lane.appendChild(area);
+        });
+        surround.appendChild(lane);
+      });
+      entrances.forEach(function (entrance) { room.appendChild(mapEntrance(entrance)); });
+      if (!options.editor) fixtures.forEach(function (fixture) { room.appendChild(mapFixture(fixture)); });
+    }
     var pinNumber = 0;
-    floorEntries.forEach(function (matches) {
+    pinEntries.forEach(function (matches) {
       var loc = matches[0].location, number = options.pinNumbers ? options.pinNumbers[loc.id] : ++pinNumber;
-      var pin = button(String(number), null, 'loc-floor-pin' + (options.selectedPinId === loc.id ? ' loc-floor-pin-active' : ''));
+      var outdoor = loc.type === 'outdoor' && outdoorNodes.get(loc.zoneId);
+      if (loc.type === 'outdoor' && !outdoor) return;
+      var pin = button(String(number), null, 'loc-floor-pin' + (outdoor ? ' loc-outdoor-pin' : '') + (options.selectedPinId === loc.id ? ' loc-floor-pin-active' : ''));
       pin.setAttribute('aria-label', (options.pinNumbers ? number + '번 핀 ' : '') + label(loc, layout) + (options.readOnly ? ' 위치 보기' : ' 선택'));
-      pin.style.left = (loc.x * 100) + '%'; pin.style.top = (loc.y * 100) + '%';
+      if (outdoor) { pin.style.setProperty('--loc-pin-x', (loc.x * 100) + '%'); pin.style.setProperty('--loc-pin-y', (loc.y * 100) + '%'); }
+      else { pin.style.left = (loc.x * 100) + '%'; pin.style.top = (loc.y * 100) + '%'; }
       pin.title = label(loc, layout);
       if (options.ignorePins) { pin.disabled = true; pin.setAttribute('aria-disabled', 'true'); }
       pin.addEventListener('click', function (event) { event.stopPropagation(); if (!options.ignorePins && options.onPin) options.onPin(loc, matches); });
-      room.appendChild(pin);
+      (outdoor ? outdoor.area : room).appendChild(pin);
     });
     room.addEventListener('click', function (event) {
       if (!options.onFloor || event.target.closest('button')) return;
       var rect = room.getBoundingClientRect();
-      var x = Math.min(0.99, Math.max(0.01, (event.clientX - rect.left) / rect.width));
-      var y = Math.min(0.99, Math.max(0.01, (event.clientY - rect.top) / rect.height));
-      options.onFloor(x, y);
+      var rawX = (event.clientX - rect.left - room.clientLeft) / room.clientWidth, rawY = (event.clientY - rect.top - room.clientTop) / room.clientHeight;
+      options.onFloor(Math.min(0.99, Math.max(0.01, rawX)), Math.min(0.99, Math.max(0.01, rawY)));
     });
-    container.appendChild(room);
+    container.appendChild(surround || room);
+    if (expanded && !options.editor) container.appendChild(mapLegend(outdoors, fixtures, entrances));
     function arrangeZoneCaptions() {
       if (!room.isConnected || !room.clientWidth || !room.clientHeight) return;
       var bounds = room.getBoundingClientRect(), paddingX = room.clientLeft, paddingY = room.clientTop;
+      horizontalLanes.forEach(function (lane) { lane.node.style.setProperty('--loc-lane-depth', Math.max(44, room.clientWidth * lane.width) + 'px'); });
       var occupied = Array.prototype.map.call(room.querySelectorAll('.loc-floor-pin'), function (pin) { var r = pin.getBoundingClientRect(); return {left: r.left - bounds.left - paddingX - 3, top: r.top - bounds.top - paddingY - 3, right: r.right - bounds.left - paddingX + 3, bottom: r.bottom - bounds.top - paddingY + 3}; });
       zoneCaptions.forEach(function (entry) {
         var zone = entry.zone, caption = entry.caption, width = Math.min(room.clientWidth, Math.max(zone.width * room.clientWidth, 44)); caption.style.width = width + 'px';
@@ -3094,6 +3398,20 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
           if (!best || overlap < best.overlap) best = {y: y, overlap: overlap, rect: candidate};
         });
         caption.style.left = x + 'px'; caption.style.top = best.y + 'px'; occupied.push(best.rect);
+      });
+      outdoorNodes.forEach(function (entry) {
+        var zoneBounds = entry.area.getBoundingClientRect(), captionBounds = entry.caption.getBoundingClientRect();
+        var horizontal = entry.area.parentElement.classList.contains('loc-outdoor-lane-top') || entry.area.parentElement.classList.contains('loc-outdoor-lane-bottom');
+        var size = horizontal ? zoneBounds.width : zoneBounds.height, length = horizontal ? captionBounds.width : captionBounds.height;
+        var pins = Array.prototype.map.call(entry.area.querySelectorAll('.loc-outdoor-pin'), function (pin) { return pin.getBoundingClientRect(); });
+        var positions = [(size - length) / 2, horizontal ? 36 : 22, size - length - 4], best = 0, overlap = Infinity;
+        positions.forEach(function (position) {
+          position = Math.max(0, position);
+          var offset = (horizontal ? zoneBounds.left : zoneBounds.top) + position;
+          var score = pins.reduce(function (total, pin) { return total + Math.max(0, Math.min(offset + length, horizontal ? pin.right : pin.bottom) - Math.max(offset, horizontal ? pin.left : pin.top)); }, 0);
+          if (score < overlap) { best = position; overlap = score; }
+        });
+        entry.caption.style.setProperty('--loc-caption-offset', best + 'px');
       });
     }
     arrangeZoneCaptions();
@@ -3159,6 +3477,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
           chosen = descriptor(location); delete chosen.orphan;
           name = label(chosen, layout);
           if (options.mode === 'floorOnly' && chosen.type !== 'floor') warning = '핀은 렉 밖의 바닥 위치를 선택해 주세요.';
+          else if (chosen.type === 'floor') warning = floorPlacementIssue(chosen.x, chosen.y, layout);
         } catch (error) {
           try { name = core().viewLabel(location, layout); } catch (ignored) { name = '이전 위치 확인 필요'; }
           warning = '현재 도면에서 사용할 수 없는 위치입니다. 도면에서 새 위치를 선택해 주세요.';
@@ -3181,25 +3500,39 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
   async function pickLocation(options) {
     options = options || {};
     var layout = resolveLayout(options.layout);
-    var existing = clone(options.existingLocations || []), dialog = modal(options.mode === 'floorOnly' ? '핀 위치 선택' : '놓을 위치 선택', options.mode === 'floorOnly' ? '도면의 빈 공간을 한 번 누르세요.' : '렉은 번호 → 선반 단, 바닥은 놓을 지점을 한 번 누르세요.');
+    var indoorOnly = options.mode === 'floorOnly', outdoorOnly = options.mode === 'outdoorOnly', fixedPin = indoorOnly || outdoorOnly;
+    var existing = clone(options.existingLocations || []);
+    var instructions = outdoorOnly ? '선택한 바깥 구역에서 새 핀 위치를 누르세요.' : indoorOnly ? '도면의 빈 공간을 한 번 누르세요.' : '렉은 번호와 선반 단을 선택하세요. 바닥과 창고 밖은 놓을 지점을 한 번 누르세요.';
+    var dialog = modal(fixedPin ? '핀 위치 선택' : '놓을 위치 선택', instructions);
     var entries = existing.filter(function (loc) { return loc.type !== 'unassigned'; }).map(function (loc) { return { location: loc }; });
-    var guidance = inboundGuidance(dialog, options, layout, function (chosen) { dialog.close(chosen); });
+    var guidance = fixedPin ? null : inboundGuidance(dialog, options, layout, function (chosen) { dialog.close(chosen); });
     dialog.footer.appendChild(cancelButton(dialog));
+    function chooseFloor(x, y) {
+      if (outdoorOnly) { dialog.error('선택한 바깥 구역에서 새 핀 위치를 누르세요.'); return; }
+      var issue = floorPlacementIssue(x, y, layout);
+      if (issue) { dialog.error(issue); return; }
+      dialog.close(floorDescriptor(x, y));
+    }
     function showMap() {
       dialog.body.replaceChildren(); dialog.error('');
       if (guidance) dialog.body.appendChild(guidance);
       var temp = temporaryNote(layout); if (temp) dialog.body.appendChild(temp);
-      map(dialog.body, { layout: layout, entries: entries, ignorePins: options.mode === 'floorOnly',
-        onFloor: function (x, y) { dialog.close(floorDescriptor(x, y, layout)); },
-        onPin: function (loc) { if (options.mode !== 'floorOnly') dialog.close(descriptor(loc)); },
+      map(dialog.body, {layout: layout, entries: entries, ignorePins: fixedPin, outdoorZoneId: options.outdoorZoneId,
+        onFloor: chooseFloor,
+        onOutdoor: indoorOnly ? null : function (zone, x, y) { dialog.close(outdoorDescriptor(zone.id, x, y)); },
+        onPin: function (loc) {
+          var issue = loc.type === 'floor' && floorPlacementIssue(loc.x, loc.y, layout);
+          if (issue) { dialog.error(issue); return; }
+          dialog.close(descriptor(loc));
+        },
         onRack: function (rack, matches) {
-          if (options.mode === 'floorOnly') { dialog.error('핀은 렉 밖의 빈 공간에 찍어 주세요.'); return; }
+          if (fixedPin) { dialog.error(outdoorOnly ? '선택한 바깥 구역에서 새 핀 위치를 누르세요.' : '핀은 렉 밖의 빈 공간에 찍어 주세요.'); return; }
           dialog.body.replaceChildren(); dialog.body.appendChild(button('← 창고 도면', showMap, 'loc-link-btn'));
           if (guidance) dialog.body.appendChild(guidance);
           shelfPanel(dialog.body, rack, matches, function (level) { dialog.close(rackDescriptor(rack, level)); });
         }
       });
-      dialog.body.appendChild(button('바닥 중앙 선택', function () { dialog.close(floorDescriptor(0.5, 0.5, layout)); }, 'loc-btn loc-btn-secondary loc-keyboard-floor'));
+      if (!outdoorOnly) dialog.body.appendChild(button('바닥 중앙 선택', function () { chooseFloor(0.5, 0.5); }, 'loc-btn loc-btn-secondary loc-keyboard-floor'));
     }
     showMap(); return dialog.promise;
   }
@@ -3246,18 +3579,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
         live(states[index]).forEach(function (loc) {
           if (loc.type === 'unassigned' || loc.orphan) return;
           entries.push({location: loc, rowLabel: row.name || '', row: row});
-          if (loc.type === 'floor' && !pinNumbers[loc.id]) pinNumbers[loc.id] = ++nextPin;
+          if (isPin(loc) && !pinNumbers[loc.id]) pinNumbers[loc.id] = ++nextPin;
         });
       });
       if (focusLocation && rows.length && !entries.some(function (entry) { return entry.location.id === focusLocation.id; })) {
         // A location picked for an arrival can be shown before any quantity is entered.
         entries.push({location: Object.assign({}, focusLocation, {boxQty: 0, unitQty: 0}), rowLabel: '이번 입고 예정 위치', row: rows[0]});
-        if (focusLocation.type === 'floor') pinNumbers[focusLocation.id] = ++nextPin;
+        if (isPin(focusLocation)) pinNumbers[focusLocation.id] = ++nextPin;
       }
       var rackIds = Array.from(new Set(entries.filter(function (entry) { return entry.location.type === 'rack'; }).map(function (entry) { return entry.location.rackId; })));
       if (initialRender) {
-        if (focusLocation && focusLocation.type === 'rack') selectedRackId = focusLocation.rackId;
-        else if (focusLocation && focusLocation.type === 'floor') selectedPinId = focusLocation.id;
+        if (focusLocation && focusLocation.type === 'rack') { selectedRackId = focusLocation.rackId; selectedPinId = null; }
+        else if (focusLocation && isPin(focusLocation)) { selectedPinId = focusLocation.id; selectedRackId = null; }
         else if (rackIds.length === 1 && !nextPin) selectedRackId = rackIds[0];
       }
       initialRender = false;
@@ -3326,7 +3659,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
         var head = el('div', 'loc-view-detail-head');
         head.append(el('h3', 'loc-section-title', core().viewLabel(loc, layout)), button('↑ 도면', toMap, 'loc-link-btn'));
         detail.appendChild(head);
-        entries.filter(function (entry) { return entry.location.type === 'floor' && entry.location.id === loc.id; }).forEach(function (entry) {
+        entries.filter(function (entry) { return isPin(entry.location) && entry.location.id === loc.id; }).forEach(function (entry) {
           detail.appendChild(notice(entry.rowLabel + ' · ' + quantityText(entry.location, entry.row)));
         });
         markSelected(); if (scroll !== false) toMap();
@@ -3347,10 +3680,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
           var line = interactive ? button('', function () { if (rack) selectRack(rack, true, loc.level, loc.id, viewRowKey(row)); else selectPin(loc, true, true, viewRowKey(row)); }, 'loc-read-row loc-view-row') : el('div', 'loc-read-row');
           line.setAttribute('data-location-id', loc.id); line.setAttribute('data-row-key', viewRowKey(row));
           var name = el('span', 'loc-view-location-name');
-          var badgeText = loc.type === 'floor' ? String(pinNumbers[loc.id]) : rack ? rack.number + '번' : '';
+          var pinned = isPin(loc), badgeText = pinned ? String(pinNumbers[loc.id]) : rack ? rack.number + '번' : '';
           if (interactive) {
-            name.appendChild(el('span', loc.type === 'floor' ? 'loc-view-pin-badge' : 'loc-view-rack-badge', badgeText));
-            var spokenBadge = loc.type === 'floor' ? (pinNumbers[loc.id] <= 20 ? String.fromCodePoint(0x245f + pinNumbers[loc.id]) : pinNumbers[loc.id] + '번 핀') + ' ' : '';
+            name.appendChild(el('span', pinned ? 'loc-view-pin-badge' : 'loc-view-rack-badge', badgeText));
+            var spokenBadge = pinned ? (pinNumbers[loc.id] <= 20 ? String.fromCodePoint(0x245f + pinNumbers[loc.id]) : pinNumbers[loc.id] + '번 핀') + ' ' : '';
             line.setAttribute('aria-label', spokenBadge + core().viewLabel(loc, layout) + ', ' + quantityText(loc) + ' 위치 보기');
           }
           name.appendChild(el('span', '', core().viewLabel(loc, layout)));
@@ -3384,6 +3717,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
     }
     render();
     dialog.footer.appendChild(button('닫기', function () { dialog.close(null); }, 'loc-btn loc-btn-primary'));
+    if (options.initialAssignRowId && typeof options.onManage === 'function') {
+      var rowIndex = rows.findIndex(function (row) { return row.rowId === options.initialAssignRowId; });
+      var source = rowIndex >= 0 && states[rowIndex].locations.find(function (loc) { return loc.type === 'unassigned' && (loc.boxQty || loc.unitQty); });
+      if (source) editRow(rows[rowIndex], source);
+    }
     return dialog.promise;
   }
   async function allocate(options) {
@@ -3420,6 +3758,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       finish.disabled = !draft.length || rest.boxQty !== 0 || rest.unitQty !== 0 || draft.some(function (entry) { return !validCount(entry.boxQty) || !validCount(entry.unitQty); });
     }
     function addDraft(location) {
+      var issue = kind === 'in' && location.type === 'floor' && floorPlacementIssue(location.x, location.y, layout);
+      if (issue) { dialog.error(issue); return; }
       var rest = unallocated();
       if (rest.boxQty <= 0 && rest.unitQty <= 0) { dialog.error('이미 전부 배정했습니다. 나눌 수량을 줄인 뒤 다른 위치를 선택해 주세요.'); return; }
       var present = draft.find(function (entry) { return entry.location.id === location.id; });
@@ -3598,7 +3938,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
     function quantityField(kind, title) {
       var max = selectedSource[kind], wrapper = el('div', 'loc-move-quantity'), controls = el('div', 'loc-move-choices');
       wrapper.setAttribute('data-quantity-kind', kind); wrapper.appendChild(el('strong', 'loc-field-label', title + ' · 보유 ' + max + '개'));
-      var whole = button('전체', function () { chooseQuantity(kind, 'all'); }, 'loc-btn loc-btn-secondary'), partial = button('일부', function () { chooseQuantity(kind, 'partial'); }, 'loc-btn loc-btn-secondary');
+      var action = selectedMode === 'assign' ? ' 배정' : ' 옮기기';
+      var whole = button('전체' + action, function () { chooseQuantity(kind, 'all'); }, 'loc-btn loc-btn-secondary'), partial = button('일부' + action, function () { chooseQuantity(kind, 'partial'); }, 'loc-btn loc-btn-secondary');
       whole.setAttribute('aria-label', title + ' 전체'); partial.setAttribute('aria-label', title + ' 일부'); partial.disabled = max <= 1; controls.append(whole, partial);
       var none = null;
       if (quantityKinds().length > 1) { none = button('옮기지 않음', function () { chooseQuantity(kind, 'none'); }, 'loc-link-btn'); none.setAttribute('aria-label', title + ' 옮기지 않음'); controls.appendChild(none); } wrapper.appendChild(controls);
@@ -3622,17 +3963,23 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
     function render() {
       save.textContent = selectedMode === 'edit' ? '수정 적용' : selectedMode === 'assign' ? '배정 적용' : '이동 적용'; Object.keys(modeButtons).forEach(function (mode) { modeButtons[mode].classList.toggle('loc-tab-active', mode === selectedMode); });
       content.replaceChildren(); dialog.error(''); quantityControls = {}; moveSummary = null;
-      var available = locations.filter(function (loc) { return selectedMode === 'assign' ? loc.type === 'unassigned' : selectedMode === 'edit' ? loc.type === 'floor' : loc.type !== 'unassigned' && (!loc.orphan || options.allowOrphanRecovery === true); });
+      var available = locations.filter(function (loc) { return selectedMode === 'assign' ? loc.type === 'unassigned' : selectedMode === 'edit' ? isPin(loc) && !loc.orphan : loc.type !== 'unassigned' && (!loc.orphan || options.allowOrphanRecovery === true); });
       if (!available.length) { content.appendChild(notice(selectedMode === 'assign' ? '위치 미등록 재고가 없습니다.' : selectedMode === 'edit' ? '수정할 바닥 핀이 없습니다. 렉의 실제 이동은 제품 이동을 이용하세요.' : '이동할 보관 위치가 없습니다. 미등록 재고는 먼저 배정해 주세요.', 'muted')); save.disabled = true; return; }
       if (selectedSource && !available.some(function (loc) { return loc.id === selectedSource.id; })) selectSource(null); if (!selectedSource && available.length === 1) selectSource(available[0]);
       content.appendChild(el('h3', 'loc-section-title', selectedMode === 'edit' ? '수정할 핀' : '기존 위치')); var choices = el('div', 'loc-choice-list');
       available.forEach(function (loc) { var choice = button(sourceLabel(loc) + ' · ' + quantityText(loc), function () { selectSource(loc); render(); }, 'loc-location-choice' + (selectedSource && selectedSource.id === loc.id ? ' loc-selected' : '')); choice.setAttribute('data-location-id', loc.id); choices.appendChild(choice); }); content.appendChild(choices);
       save.disabled = !selectedSource; if (!selectedSource) return;
       if (selectedMode === 'edit') {
-        content.appendChild(field('표시 이름', floorDraft.label || label(floorDraft, layout), function (value) { floorDraft.label = value; floorDraft.labelMode = value.trim() ? 'manual' : 'auto'; dialog.error(''); }, {text: true}).wrapper);
+        var outdoor = floorDraft.type === 'outdoor';
+        if (outdoor) content.appendChild(notice('같은 바깥 구역 안에서 핀 위치를 바로잡을 수 있습니다. 구역 이름은 도면 설정에서 바꿉니다.', 'muted'));
+        else content.appendChild(field('표시 이름', floorDraft.label || label(floorDraft, layout), function (value) { floorDraft.label = value; floorDraft.labelMode = value.trim() ? 'manual' : 'auto'; dialog.error(''); }, {text: true}).wrapper);
         content.appendChild(notice('기록된 핀 위치나 이름만 바로잡습니다. 실제로 제품을 옮겼다면 제품 이동을 이용하세요.', 'muted'));
         var coordinate = el('p', 'loc-muted', '현재 핀: 가로 ' + Math.round(floorDraft.x * 100) + '% · 세로 ' + Math.round(floorDraft.y * 100) + '%'); content.appendChild(coordinate);
-        content.appendChild(button('핀 위치 바로잡기', async function () { var chosen = await pickLocation({layout: layout, mode: 'floorOnly', existingLocations: locations.filter(function (loc) { return loc.type === 'floor' && loc.id !== selectedSource.id; })}); if (!chosen || chosen.type !== 'floor') return; floorDraft.x = chosen.x; floorDraft.y = chosen.y; dialog.error(''); coordinate.textContent = '수정할 핀: 가로 ' + Math.round(chosen.x * 100) + '% · 세로 ' + Math.round(chosen.y * 100) + '%'; }, 'loc-btn loc-btn-secondary')); return;
+        content.appendChild(button('핀 위치 바로잡기', async function () {
+          var chosen = await pickLocation({layout: layout, mode: outdoor ? 'outdoorOnly' : 'floorOnly', outdoorZoneId: floorDraft.zoneId, existingLocations: locations.filter(function (loc) { return isPin(loc) && loc.id !== selectedSource.id; })});
+          if (!chosen || chosen.type !== floorDraft.type || (outdoor && chosen.zoneId !== floorDraft.zoneId)) return;
+          floorDraft.x = chosen.x; floorDraft.y = chosen.y; dialog.error(''); coordinate.textContent = '수정할 핀: 가로 ' + Math.round(chosen.x * 100) + '% · 세로 ' + Math.round(chosen.y * 100) + '%';
+        }, 'loc-btn loc-btn-secondary')); return;
       }
       if (selectedSource.orphan) content.appendChild(notice('도면에 없는 위치의 재고를 실제 보관 위치로 옮깁니다. 기존 수량은 그대로 보존됩니다.', 'danger'));
       content.appendChild(el('h3', 'loc-section-title', selectedMode === 'assign' ? '배정할 수량' : '옮길 수량'));
@@ -3655,7 +4002,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       if (choosing) return;
       try {
         if (!selectedSource) throw new Error('기존 위치를 선택해 주세요.'); var operation, summary = '', focusLocation = null;
-        if (selectedMode === 'edit') { operation = {kind: 'editLocation', locationId: selectedSource.id, location: Object.assign({}, floorDraft, {id: selectedSource.id, type: 'floor'})}; focusLocation = operation.location; }
+        if (selectedMode === 'edit') { operation = {kind: 'editLocation', locationId: selectedSource.id, location: Object.assign({}, floorDraft, {id: selectedSource.id})}; focusLocation = operation.location; }
         else {
           if (!quantitiesReady()) throw new Error('옮길 전체 또는 일부 수량을 올바르게 선택해 주세요.'); var dest = destinations(); if (!dest.length) throw new Error('새 위치를 선택해 주세요.'); if (dest.some(function (entry) { return entry.location.id === selectedSource.id; })) throw new Error('기존 위치와 다른 곳을 선택해 주세요.');
           operation = {kind: selectedMode, from: [{locationId: selectedSource.id, boxQty: moveQuantities.boxQty, unitQty: moveQuantities.unitQty}], to: dest}; summary = movementSummary(dest); focusLocation = dest[dest.length - 1].location;
@@ -3669,18 +4016,25 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
   }
   async function editLayout(options) {
     options = options || {};
-    var draft = resolveLayout(options.layout), dialog = modal('창고 도면 설정', '렉과 바닥 구역을 직접 배치하세요. 저장 전에는 현재 도면이 바뀌지 않습니다.');
+    var draft = resolveLayout(options.layout), dialog = modal('창고 도면 설정', '렉, 바닥과 바깥 구역, 지시물, 출입문을 배치할 수 있습니다.');
     // Layout editor only: all validation and dismissal below affect this draft.
+    var collections = {rack: 'racks', zone: 'floorZones', outdoor: 'outdoorZones', fixture: 'fixtures', entrance: 'entrances'};
+    var wallNames = {left: '왼쪽', right: '오른쪽', top: '위', bottom: '아래'};
+    var fixtureNames = {hydrant: '소화전', pillar: '기둥', electrical: '전기함', other: '기타'};
+    Object.keys(collections).forEach(function (kind) { var key = collections[kind]; draft[key] = draft[key] || []; });
     var originalLayout = clone(draft), fieldChecks = [], closing = false;
-    draft.floorZones = draft.floorZones || [];
     dialog.panel.classList.add('loc-layout-editor');
-    var firstRack = draft.racks.find(function (rack) { return !rack.archived; });
-    var selected = firstRack ? { kind: 'rack', id: firstRack.id } : draft.floorZones.length ? { kind: 'zone', id: draft.floorZones[0].id } : null;
+    var selected = null;
+    Object.keys(collections).some(function (kind) {
+      var item = visibleItems(kind)[0]; if (!item) return false;
+      selected = {kind: kind, id: item.id}; return true;
+    });
     var history = [], future = [], gesture = null, canvas = null, editBefore = null, clearing = false, saving = false;
     var minimumSize = 0.04, geometryInputs = {}, splitButtons = {}, objectNodes = [], inspectorTitle = null;
     var toolbar = el('div', 'loc-editor-toolbar'), workspace = el('div', 'loc-editor-workspace'), stage = el('div', 'loc-editor-stage'), mapArea = el('div', 'loc-editor-map-area'), inspector = el('section', 'loc-editor-inspector');
     inspector.setAttribute('aria-label', '선택한 대상 설정');
-    var selectorLabel = el('label', 'loc-editor-selector-label', '편집할 렉·구역'), selector = el('select', 'loc-input loc-editor-selector');
+    var selectorLabel = el('label', 'loc-editor-selector-label', '편집 대상'), selector = el('select', 'loc-input loc-editor-selector');
+    selector.setAttribute('aria-label', '편집 대상');
     selectorLabel.appendChild(selector); stage.append(selectorLabel, mapArea); workspace.append(stage, inspector);
     selector.addEventListener('change', function () {
       finishFieldEdit(); var value = selector.value;
@@ -3689,13 +4043,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       renderAll();
     });
     var undoButton = button('되돌리기', undo, 'loc-btn loc-btn-secondary'), redoButton = button('다시 실행', redo, 'loc-btn loc-btn-secondary');
-    toolbar.append(button('+ 렉', function () { addObject('rack'); }, 'loc-btn loc-btn-secondary'), button('+ 바닥 구역', function () { addObject('zone'); }, 'loc-btn loc-btn-secondary'), undoButton, redoButton, button('빈 도면으로 시작', clearLayout, 'loc-btn loc-btn-secondary'));
+    var defaultFeaturesButton = button('문 밖·소화전·출입문 기본 배치 추가', addDefaultFeatures, 'loc-btn loc-btn-secondary');
+    toolbar.append(button('+ 렉', function () { addObject('rack'); }, 'loc-btn loc-btn-secondary'),
+      button('+ 바닥 구역', function () { addObject('zone'); }, 'loc-btn loc-btn-secondary'),
+      button('+ 바깥 구역', function () { addObject('outdoor'); }, 'loc-btn loc-btn-secondary'),
+      button('+ 지시물', addFixture, 'loc-btn loc-btn-secondary'),
+      button('+ 출입문', function () { addObject('entrance'); }, 'loc-btn loc-btn-secondary'),
+      undoButton, redoButton, button('빈 도면으로 시작', clearLayout, 'loc-btn loc-btn-secondary'), defaultFeaturesButton);
     var tempLabel = el('label', 'loc-check-label'), tempInput = el('input'); tempInput.type = 'checkbox'; tempInput.checked = !!draft.temporary;
     tempLabel.append(tempInput, document.createTextNode('임시 배치로 표시')); tempInput.addEventListener('change', function () { var before = clone(draft); draft.temporary = tempInput.checked; remember(before); });
     var instruction = notice('대상을 끌어 이동하고, 오른쪽 아래 손잡이로 크기를 바꾸세요. 아래 숫자와 버튼으로도 조정할 수 있습니다.', 'muted');
     var validationHost = el('div', 'loc-editor-validation'), blockerHost = el('div', 'loc-editor-blockers'), saveButton = button('도면 저장', saveLayout, 'loc-btn loc-btn-primary');
     validationHost.setAttribute('role', 'status'); validationHost.setAttribute('aria-live', 'polite'); blockerHost.setAttribute('role', 'status'); blockerHost.setAttribute('aria-live', 'polite');
-    dialog.body.append(toolbar, instruction, validationHost, blockerHost, workspace, tempLabel, notice('도면을 저장해도 기존 핀의 좌표와 재고 수량은 움직이지 않습니다. 실제 제품을 옮긴 경우에는 위치 확인 → 수정·이동을 이용하세요. 재고가 있는 렉을 숨기거나 선반 단수를 줄이려면 해당 재고를 먼저 옮겨 주세요.', 'muted'));
+    dialog.body.append(toolbar, instruction, validationHost, blockerHost, workspace, tempLabel, notice('도면 편집은 기존 핀의 좌표와 재고 수량을 바꾸지 않습니다. 제품을 옮겼다면 위치 확인에서 이동을 기록하세요.', 'muted'));
     dialog.footer.append(cancelButton(dialog), saveButton);
     dialog.setCloseGuard(function () {
       if (JSON.stringify(draft) === JSON.stringify(originalLayout)) return true;
@@ -3707,16 +4067,26 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       confirmation.promise.then(function (discard) { closing = false; dialog.setBusy(false); if (discard) { dialog.setCloseGuard(null); dialog.close(null); } });
       return false;
     });
-    function items(kind) { return kind === 'rack' ? draft.racks : draft.floorZones; }
+    function items(kind) { return draft[collections[kind]]; }
     function visibleItems(kind) { return items(kind).filter(function (object) { return kind !== 'rack' || !object.archived; }); }
     function selectedObject() { return selected && items(selected.kind).find(function (object) { return object.id === selected.id; }); }
-    function objectLabel(kind, object) { return kind === 'rack' ? object.number + '번 렉' : object.label; }
+    function objectLabel(kind, object) {
+      if (kind === 'rack') return object.number + '번 렉';
+      if (kind === 'entrance') return '출입문 · ' + wallNames[object.wall];
+      return kind === 'zone' ? object.label : object.name;
+    }
+    function extentKey(kind, key) {
+      if (kind === 'fixture' && key === 'width') return 'w';
+      if (kind === 'fixture' && key === 'height') return 'h';
+      return key;
+    }
     function rounded(value) { return Math.round(value * 10000) / 10000; }
     function clamp(value, low, high) { return Math.max(low, Math.min(high, value)); }
     function bounded(value, low, high) { return clamp(rounded(clamp(value, low, high)), low, high); }
-    function constrain(object) {
-      object.width = bounded(object.width, minimumSize, 1); object.height = bounded(object.height, minimumSize, 1);
-      object.x = bounded(object.x, 0, 1 - object.width); object.y = bounded(object.y, 0, 1 - object.height);
+    function constrain(object, kind) {
+      var width = extentKey(kind, 'width'), height = extentKey(kind, 'height');
+      object[width] = bounded(object[width], minimumSize, 1); object[height] = bounded(object[height], minimumSize, 1);
+      object.x = bounded(object.x, 0, 1 - object[width]); object.y = bounded(object.y, 0, 1 - object[height]);
     }
     function remember(before) {
       if (JSON.stringify(before) !== JSON.stringify(draft)) { history.push(before); if (history.length > 40) history.shift(); future = []; dialog.error(''); }
@@ -3727,39 +4097,85 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
     function mutate(action) { finishFieldEdit(); var before = clone(draft); action(); remember(before); renderAll(); }
     function undo() { finishFieldEdit(); if (!history.length) return; future.push(clone(draft)); draft = history.pop(); renderAll(); }
     function redo() { finishFieldEdit(); if (!future.length) return; history.push(clone(draft)); draft = future.pop(); renderAll(); }
-    function addObject(kind) {
+    function appendObject(kind, fixtureType) {
+      var object;
+      if (kind === 'rack') {
+        var used = new Set(items('rack').map(function (rack) { return String(rack.number); })), next = 1; while (used.has(String(next))) next++;
+        object = { id: uuid('rack-'), number: String(next), x: 0.42, y: 0.36, width: 0.16, height: 0.22, levels: 4 };
+      } else if (kind === 'zone') {
+        object = {id: uuid('zone:'), label: '바닥 구역 ' + (draft.floorZones.length + 1), x: 0.24, y: 0.22, width: 0.52, height: 0.5};
+      } else if (kind === 'outdoor') {
+        object = {id: uuid('outdoor:'), name: draft.outdoorZones.length ? '바깥 구역 ' + (draft.outdoorZones.length + 1) : '문 밖', wall: 'left', width: 0.12, description: draft.outdoorZones.length ? '' : '출입문 왼쪽 통로'};
+      } else if (kind === 'fixture') {
+        object = {id: uuid('fixture:'), type: fixtureType, name: fixtureNames[fixtureType], x: fixtureType === 'hydrant' ? 0 : 0.42, y: fixtureType === 'hydrant' ? 0.315 : 0.40, w: fixtureType === 'hydrant' ? 0.065 : 0.10, h: fixtureType === 'hydrant' ? 0.17 : 0.12};
+      } else {
+        object = {id: uuid('entrance:'), wall: 'left', position: 0.76, width: 0.17};
+      }
+      if (kind !== 'rack' && kind !== 'zone') draft.schemaVersion = 2;
+      items(kind).push(object); return {kind: kind, id: object.id};
+    }
+    function addObject(kind, fixtureType) {
+      mutate(function () { selected = appendObject(kind, fixtureType); });
+    }
+    function missingDefaultFeatures() {
+      return ['outdoor', 'fixture', 'entrance'].filter(function (kind) { return !items(kind).length; });
+    }
+    function addDefaultFeatures() {
+      var missing = missingDefaultFeatures();
+      if (!missing.length) return;
       mutate(function () {
-        var object;
-        if (kind === 'rack') {
-          var used = new Set(visibleItems('rack').map(function (rack) { return String(rack.number); })), next = 1; while (used.has(String(next))) next++;
-          object = { id: uuid('rack-'), number: String(next), x: 0.42, y: 0.36, width: 0.16, height: 0.22, levels: 4 };
-        } else object = { id: uuid('zone:'), label: '바닥 구역 ' + (draft.floorZones.length + 1), x: 0.24, y: 0.22, width: 0.52, height: 0.5 };
-        items(kind).push(object); selected = { kind: kind, id: object.id };
+        var added = missing.map(function (kind) { return appendObject(kind, kind === 'fixture' ? 'hydrant' : undefined); });
+        selected = added[0];
       });
+    }
+    async function addFixture() {
+      var choice = modal('지시물 종류', '도면에 표시할 지시물의 종류를 고르세요.');
+      var choices = el('div', 'loc-editor-fixture-choices');
+      Object.keys(fixtureNames).forEach(function (type) {
+        choices.appendChild(button(fixtureNames[type], function () { choice.close(type); }, 'loc-btn loc-btn-secondary'));
+      });
+      choice.body.appendChild(choices); choice.footer.appendChild(cancelButton(choice));
+      var type = await choice.promise; if (type) addObject('fixture', type);
     }
     async function clearLayout() {
       if (clearing || saving) return; clearing = true; finishFieldEdit(); dialog.setBusy(true);
-      var confirmation = modal('빈 도면으로 시작', '현재 편집 중인 렉과 바닥 구역을 모두 비울까요?');
+      var confirmation = modal('빈 도면으로 시작', '현재 편집 중인 도면 요소를 모두 비울까요?');
       confirmation.body.appendChild(notice('도면 저장을 누르기 전까지 실제 도면은 바뀌지 않습니다. 편집기에서 되돌리기로 복원할 수도 있습니다. 재고와 핀 정보는 삭제하지 않습니다.', 'muted'));
       confirmation.footer.append(cancelButton(confirmation), button('비우고 직접 배치', function () { confirmation.close(true); }, 'loc-btn loc-btn-primary'));
       var confirmed = await confirmation.promise; dialog.setBusy(false); clearing = false;
-      if (confirmed) mutate(function () { draft.racks.forEach(function (rack) { rack.archived = true; }); draft.floorZones = []; draft.temporary = false; selected = null; });
+      if (confirmed) mutate(function () {
+        draft.racks.forEach(function (rack) { rack.archived = true; });
+        Object.keys(collections).filter(function (kind) { return kind !== 'rack'; }).forEach(function (kind) { draft[collections[kind]] = []; });
+        draft.temporary = false; selected = null;
+      });
     }
     function renderSelector() {
       selector.replaceChildren(); var placeholder = el('option', '', '도면에서 선택하거나 목록에서 고르세요'); placeholder.value = ''; selector.appendChild(placeholder);
-      ['rack', 'zone'].forEach(function (kind) { visibleItems(kind).forEach(function (object) { var option = el('option', '', (kind === 'zone' ? '바닥 · ' : '') + objectLabel(kind, object)); option.value = kind + '|' + object.id; selector.appendChild(option); }); });
+      var headings = {rack: '', zone: '바닥 · ', outdoor: '바깥 구역 · ', fixture: '지시물 · ', entrance: ''};
+      Object.keys(collections).forEach(function (kind) {
+        items(kind).forEach(function (object) {
+          var prefix = kind === 'rack' && object.archived ? '숨긴 렉 · ' : headings[kind];
+          var option = el('option', '', prefix + objectLabel(kind, object)); option.value = kind + '|' + object.id; selector.appendChild(option);
+        });
+      });
       selector.value = selected ? selected.kind + '|' + selected.id : '';
     }
     function updateObjectNode(entry) {
       var object = entry.object, active = selected && selected.kind === entry.kind && selected.id === object.id;
-      entry.node.style.left = object.x * 100 + '%'; entry.node.style.top = object.y * 100 + '%'; entry.node.style.width = object.width * 100 + '%'; entry.node.style.height = object.height * 100 + '%';
+      entry.node.style.left = object.x * 100 + '%'; entry.node.style.top = object.y * 100 + '%';
+      entry.node.style.width = object[extentKey(entry.kind, 'width')] * 100 + '%'; entry.node.style.height = object[extentKey(entry.kind, 'height')] * 100 + '%';
       entry.node.classList.toggle('loc-editor-selected', !!active); entry.move.setAttribute('aria-pressed', String(!!active));
       entry.caption.textContent = objectLabel(entry.kind, object); entry.move.setAttribute('aria-label', objectLabel(entry.kind, object) + ' 선택·이동');
+      if (entry.kind === 'fixture') entry.node.classList.toggle('loc-editor-hydrant', object.type === 'hydrant');
       if (entry.subcaption) entry.subcaption.textContent = object.levels + '단 · 1단은 맨 아래';
       entry.handle.setAttribute('aria-label', objectLabel(entry.kind, object) + ' 크기 조정'); entry.handle.tabIndex = active ? 0 : -1;
     }
     function syncMap() {
       objectNodes.forEach(updateObjectNode); var object = selectedObject();
+      Array.prototype.forEach.call(mapArea.querySelectorAll('.loc-editor-map-select'), function (control) {
+        var active = selected && selected.kind === control.getAttribute('data-editor-kind') && selected.id === control.getAttribute('data-editor-id');
+        control.setAttribute('aria-pressed', String(!!active));
+      });
       if (object && selected.kind === 'zone') Object.keys(splitButtons).forEach(function (axis) { splitButtons[axis].disabled = object[axis] < minimumSize * 2; });
     }
     function syncGeometryInputs() {
@@ -3781,11 +4197,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
     function moveGesture(event) {
       if (!gesture || gesture.pointerId !== event.pointerId) return;
       event.preventDefault(); var object = gesture.entry.object, dx = (event.clientX - gesture.x) / gesture.width, dy = (event.clientY - gesture.y) / gesture.height;
-      if (gesture.mode === 'move') { object.x = bounded(gesture.start.x + dx, 0, 1 - object.width); object.y = bounded(gesture.start.y + dy, 0, 1 - object.height); }
+      var width = extentKey(gesture.entry.kind, 'width'), height = extentKey(gesture.entry.kind, 'height');
+      if (gesture.mode === 'move') { object.x = bounded(gesture.start.x + dx, 0, 1 - object[width]); object.y = bounded(gesture.start.y + dy, 0, 1 - object[height]); }
       else {
         var maxWidth = 1 - object.x, maxHeight = 1 - object.y;
-        object.width = bounded(gesture.start.width + dx, Math.min(minimumSize, maxWidth), maxWidth);
-        object.height = bounded(gesture.start.height + dy, Math.min(minimumSize, maxHeight), maxHeight);
+        object[width] = bounded(gesture.start[width] + dx, Math.min(minimumSize, maxWidth), maxWidth);
+        object[height] = bounded(gesture.start[height] + dy, Math.min(minimumSize, maxHeight), maxHeight);
       }
       syncMap(); syncGeometryInputs();
     }
@@ -3807,62 +4224,143 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
         if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
         event.preventDefault(); selectObject(entry.kind, entry.object);
         var step = event.shiftKey ? 0.05 : 0.01, horizontal = event.key === 'ArrowLeft' || event.key === 'ArrowRight', direction = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1;
-        var before = clone(draft), object = entry.object, key = mode === 'move' ? horizontal ? 'x' : 'y' : horizontal ? 'width' : 'height';
-        object[key] += step * direction; constrain(object); remember(before); syncMap(); syncGeometryInputs();
+        var before = clone(draft), object = entry.object, key = mode === 'move' ? (horizontal ? 'x' : 'y') : extentKey(entry.kind, horizontal ? 'width' : 'height');
+        object[key] += step * direction; constrain(object, entry.kind); remember(before); syncMap(); syncGeometryInputs();
+      });
+    }
+    function bindMapSelection(kind, className, attribute) {
+      Array.prototype.forEach.call(mapArea.querySelectorAll(className), function (geometry) {
+        var id = geometry.getAttribute(attribute), object = items(kind).find(function (candidate) { return candidate.id === id; });
+        if (!object) return;
+        geometry.removeAttribute('aria-hidden');
+        geometry.removeAttribute('role');
+        geometry.removeAttribute('aria-label');
+        var control = button('', function () { selectObject(kind, object); }, 'loc-editor-map-select');
+        control.setAttribute('aria-label', objectLabel(kind, object) + ' 선택');
+        control.setAttribute('data-editor-kind', kind); control.setAttribute('data-editor-id', id);
+        geometry.appendChild(control);
       });
     }
     function renderMap() {
-      mapArea.replaceChildren(); objectNodes = []; canvas = el('div', 'loc-map loc-editor-map'); canvas.setAttribute('role', 'group'); canvas.setAttribute('aria-label', '창고 도면 편집 영역');
-      canvas.appendChild(el('div', 'loc-room-label', '창고 · 위에서 본 모습'));
-      ['zone', 'rack'].forEach(function (kind) { visibleItems(kind).forEach(function (object) {
+      mapArea.replaceChildren(); objectNodes = [];
+      var preview = Object.assign({}, draft, {
+        outdoorZones: draft.outdoorZones.filter(function (zone) { return validWallGeometry('outdoor', zone); }),
+        entrances: draft.entrances.filter(function (entrance) { return validWallGeometry('entrance', entrance); })
+      });
+      canvas = map(mapArea, {layout: preview, entries: [], editor: true});
+      canvas.classList.add('loc-editor-map'); canvas.setAttribute('aria-label', '창고 도면 편집 영역');
+      ['zone', 'rack', 'fixture'].forEach(function (kind) { visibleItems(kind).forEach(function (object) {
         var item = el('div', 'loc-editor-object loc-editor-' + kind), move = button('', null, 'loc-editor-move'), caption = el('strong', 'loc-editor-caption'), handle = button('↘', null, 'loc-editor-resize');
         move.appendChild(caption); var subcaption = kind === 'rack' ? el('span', 'loc-editor-subcaption') : null; if (subcaption) move.appendChild(subcaption);
         item.append(move, handle); var entry = { kind: kind, object: object, node: item, move: move, caption: caption, subcaption: subcaption, handle: handle };
         objectNodes.push(entry); updateObjectNode(entry); bindGesture(move, entry, 'move'); bindGesture(handle, entry, 'resize'); canvas.appendChild(item);
       }); });
-      if (!visibleItems('rack').length && !draft.floorZones.length) canvas.appendChild(el('div', 'loc-editor-empty', '빈 도면입니다.\n위의 + 렉 또는 + 바닥 구역을 눌러 직접 배치하세요.'));
-      mapArea.appendChild(canvas);
+      if (!Object.keys(collections).some(function (kind) { return visibleItems(kind).length > 0; })) {
+        canvas.appendChild(el('div', 'loc-editor-empty', '빈 도면입니다.\n추가할 도면 요소를 선택하세요.'));
+      }
+      bindMapSelection('outdoor', '.loc-outdoor-zone', 'data-outdoor-zone-id');
+      bindMapSelection('entrance', '.loc-map-entrance', 'data-entrance-id');
+      syncMap();
     }
     function trackField(result) {
       result.input.addEventListener('focus', function () { if (!editBefore) editBefore = clone(draft); });
       result.input.addEventListener('blur', function () { finishFieldEdit(); syncGeometryInputs(); });
       return result;
     }
+    function layoutSelect(title, values, initial, onChange) {
+      var wrapper = el('label', 'loc-field'), input = el('select', 'loc-input');
+      input.setAttribute('aria-label', title);
+      wrapper.append(el('span', 'loc-field-label', title), input);
+      Object.keys(values).forEach(function (value) {
+        var option = el('option', '', values[value]); option.value = value; input.appendChild(option);
+      });
+      input.value = initial; input.addEventListener('change', function () { onChange(input.value); });
+      return wrapper;
+    }
+    function appendWallFields(kind, object) {
+      var wallTitle = kind === 'entrance' ? '출입문이 있는 벽' : '붙는 벽';
+      inspector.appendChild(layoutSelect(wallTitle, wallNames, object.wall, function (wall) {
+        mutate(function () { object.wall = wall; });
+      }));
+      var fields = el('div', 'loc-editor-geometry'), geometry = kind === 'entrance'
+        ? [['position', '벽에서 시작 위치 %'], ['width', '출입문 폭 %']]
+        : [['width', '바깥 구역 폭 %']];
+      geometry.forEach(function (entry) {
+        var key = entry[0], result = trackField(field(entry[1], Math.round(object[key] * 10000) / 100, function (value) {
+          object[key] = value / 100;
+          if (validWallGeometry(kind, object)) renderMap();
+          validateDraft();
+        }, {min: key === 'width' ? 0.1 : 0, max: 100, step: 0.1}));
+        result.input.inputMode = 'decimal'; fields.appendChild(result.wrapper); watchField(result, kind, object, key);
+      });
+      inspector.appendChild(fields);
+      if (kind === 'entrance') inspector.appendChild(el('p', 'loc-muted', '벽의 위 또는 왼쪽 끝을 0%로 봅니다.'));
+      else {
+        var description = trackField(field('구역 설명', object.description, function (value) { object.description = value; }, {text: true}));
+        description.input.maxLength = 240; inspector.appendChild(description.wrapper);
+      }
+    }
+    function validWallGeometry(kind, object) {
+      return Number.isFinite(object.width) && object.width > 0 && object.width <= 1 &&
+        (kind !== 'entrance' || Number.isFinite(object.position) && object.position >= 0 && object.position + object.width <= 1 + 1e-10);
+    }
     function renderInspector() {
       inspector.replaceChildren(); geometryInputs = {}; splitButtons = {}; fieldChecks = []; var object = selectedObject();
-      if (!object) { inspector.appendChild(notice('편집할 렉이나 바닥 구역을 선택하세요. 겹쳐 있는 대상은 도면 위의 목록에서 선택할 수 있습니다.', 'muted')); return; }
+      if (!object) { inspector.appendChild(notice('편집할 대상을 선택하세요. 겹쳐 있는 대상은 도면 위의 목록에서 선택할 수 있습니다.', 'muted')); return; }
       var kind = selected.kind;
       inspectorTitle = el('h3', 'loc-section-title', objectLabel(kind, object)); inspector.appendChild(inspectorTitle);
-      var nameField = trackField(field(kind === 'rack' ? '현장 렉 번호' : '바닥 구역 이름', kind === 'rack' ? object.number : object.label, function (value) {
-        if (kind === 'rack') object.number = value; else object.label = value;
-        inspectorTitle.textContent = objectLabel(kind, object); syncMap(); renderSelector(); validateDraft();
+      if (kind === 'rack' && object.archived) {
+        inspector.appendChild(button('숨긴 렉 복구', function () { mutate(function () { delete object.archived; draft.schemaVersion = 2; }); }, 'loc-btn loc-btn-secondary loc-editor-wide'));
+        return;
+      }
+      if (kind === 'entrance') { appendWallFields(kind, object); appendRemoveButton(kind, object); return; }
+      var nameFields = {rack: ['현장 렉 번호', 'number'], zone: ['바닥 구역 이름', 'label'], outdoor: ['바깥 구역 이름', 'name'], fixture: ['지시물 이름', 'name']}, nameKey = nameFields[kind][1];
+      var nameField = trackField(field(nameFields[kind][0], object[nameKey], function (value) {
+        object[nameKey] = value; inspectorTitle.textContent = objectLabel(kind, object);
+        if (kind === 'outdoor') renderMap(); else syncMap();
+        renderSelector(); validateDraft();
       }, { text: true })); nameField.input.maxLength = kind === 'rack' ? 40 : 120; inspector.appendChild(nameField.wrapper);
-      watchField(nameField, kind, object, kind === 'rack' ? 'number' : 'label');
+      watchField(nameField, kind, object, nameKey);
+      if (kind === 'outdoor') { appendWallFields(kind, object); appendRemoveButton(kind, object); return; }
       if (kind === 'rack') { var levelsField = trackField(field('선반 단수 · 1~20단, 1단은 맨 아래', object.levels, function (value) { object.levels = value; syncMap(); validateDraft(); }, { min: 1, max: 20 })); inspector.appendChild(levelsField.wrapper); watchField(levelsField, kind, object, 'levels'); }
+      if (kind === 'fixture') inspector.appendChild(layoutSelect('지시물 종류', fixtureNames, object.type, function (type) {
+        mutate(function () { if (object.name === fixtureNames[object.type]) object.name = fixtureNames[type]; object.type = type; });
+      }));
       var fields = el('div', 'loc-editor-geometry');
       [['x', '왼쪽 위치 %'], ['y', '위쪽 위치 %'], ['width', '너비 %'], ['height', '높이 %']].forEach(function (item) {
-        var result = trackField(field(item[1], Math.round(object[item[0]] * 10000) / 100, function (value) {
-          if (!Number.isFinite(value)) return; object[item[0]] = value / 100; constrain(object); syncMap(); validateDraft();
+        var key = extentKey(kind, item[0]), result = trackField(field(item[1], Math.round(object[key] * 10000) / 100, function (value) {
+          if (!Number.isFinite(value)) return; object[key] = value / 100; constrain(object, kind); syncMap(); validateDraft();
         }, { min: item[0] === 'width' || item[0] === 'height' ? minimumSize * 100 : 0, max: 100, step: 0.5 }));
-        geometryInputs[item[0]] = result.input; fields.appendChild(result.wrapper);
+        geometryInputs[key] = result.input; fields.appendChild(result.wrapper);
       }); inspector.appendChild(fields);
       inspector.appendChild(el('p', 'loc-muted', '숫자는 창고 전체 대비 비율입니다. 도면 밖으로 나가지 않도록 맞춰집니다.'));
       var nudge = el('div', 'loc-editor-nudges');
       [['← 왼쪽', 'x', -0.02], ['↑ 위', 'y', -0.02], ['↓ 아래', 'y', 0.02], ['→ 오른쪽', 'x', 0.02]].forEach(function (item) { nudge.appendChild(button(item[0], function () { changeGeometry(item[1], item[2]); }, 'loc-btn loc-btn-secondary')); }); inspector.appendChild(nudge);
       var sizing = el('div', 'loc-editor-sizing');
       [['너비 −', 'width', -0.02], ['너비 +', 'width', 0.02], ['높이 −', 'height', -0.02], ['높이 +', 'height', 0.02]].forEach(function (item) { sizing.appendChild(button(item[0], function () { changeGeometry(item[1], item[2]); }, 'loc-btn loc-btn-secondary')); }); inspector.appendChild(sizing);
-      if (kind === 'rack') inspector.appendChild(button('렉 90° 회전', function () { mutate(function () { var width = object.width; object.width = object.height; object.height = width; constrain(object); }); }, 'loc-btn loc-btn-secondary loc-editor-wide'));
-      else {
+      if (kind === 'rack') inspector.appendChild(button('렉 90° 회전', function () { mutate(function () { var width = object.width; object.width = object.height; object.height = width; constrain(object, kind); }); }, 'loc-btn loc-btn-secondary loc-editor-wide'));
+      if (kind === 'zone') {
         var split = el('div', 'loc-editor-split');
         var vertical = button('좌우로 반 나누기', function () { splitZone('width'); }, 'loc-btn loc-btn-secondary'), horizontal = button('위아래로 반 나누기', function () { splitZone('height'); }, 'loc-btn loc-btn-secondary');
         vertical.disabled = object.width < minimumSize * 2; horizontal.disabled = object.height < minimumSize * 2; splitButtons = { width: vertical, height: horizontal }; split.append(vertical, horizontal); inspector.appendChild(split);
         inspector.appendChild(el('p', 'loc-muted', '바닥 구역은 도면 표시용입니다. 구역을 나눠도 기존 핀과 수량은 그대로입니다.'));
       }
-      inspector.appendChild(button(kind === 'rack' ? '이 렉 숨기기' : '이 바닥 구역 삭제', function () { mutate(function () { if (kind === 'rack') object.archived = true; else draft.floorZones = draft.floorZones.filter(function (entry) { return entry.id !== object.id; }); selected = null; }); }, 'loc-btn loc-btn-secondary loc-danger-text loc-editor-wide'));
+      appendRemoveButton(kind, object);
       validateDraft();
+    }
+    function appendRemoveButton(kind, object) {
+      var captions = {rack: '이 렉 숨기기', zone: '이 바닥 구역 삭제', outdoor: '이 바깥 구역 삭제', fixture: '이 지시물 삭제', entrance: '이 출입문 삭제'};
+      inspector.appendChild(button(captions[kind], function () {
+        mutate(function () {
+          if (kind === 'rack') object.archived = true;
+          else draft[collections[kind]] = items(kind).filter(function (entry) { return entry.id !== object.id; });
+          selected = null;
+        });
+      }, 'loc-btn loc-btn-secondary loc-danger-text loc-editor-wide'));
     }
     function watchField(result, kind, object, key) {
       var warning = el('span', 'loc-field-warning'); warning.id = 'loc-field-warning-' + (++sequence); result.input.setAttribute('aria-describedby', warning.id); result.wrapper.appendChild(warning);
+      result.input.setAttribute('aria-label', result.wrapper.querySelector('.loc-field-label').textContent);
       fieldChecks.push({input: result.input, warning: warning, kind: kind, id: object.id, key: key});
     }
     function showBlockers(blockers) {
@@ -3873,7 +4371,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       blockerHost.appendChild(list);
     }
     function validateDraft() {
-      var errors = [], fieldErrors = Object.create(null), numbers = Object.create(null), normalized = null, blockers = [];
+      var errors = [], fieldErrors = Object.create(null), numbers = Object.create(null), normalized = null, blockers = [], warnings = [];
       function invalid(kind, id, key, message) { fieldErrors[kind + '|' + id + '|' + key] = message; if (errors.indexOf(message) < 0) errors.push(message); }
       draft.racks.forEach(function (rack) { if (rack.archived) return; var number = String(rack.number || '').trim(); if (!numbers[number]) numbers[number] = []; numbers[number].push(rack); });
       draft.racks.forEach(function (rack) {
@@ -3884,6 +4382,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
         else if (rack.levels > 20) invalid('rack', rack.id, 'levels', '선반 단수는 20 이하의 정수로 입력해 주세요.');
       });
       draft.floorZones.forEach(function (zone) { if (!String(zone.label || '').trim()) invalid('zone', zone.id, 'label', '바닥 구역 이름을 입력해 주세요.'); });
+      draft.outdoorZones.forEach(function (zone) {
+        if (!zone.name.trim()) invalid('outdoor', zone.id, 'name', '바깥 구역 이름을 입력해 주세요.');
+        if (!validWallGeometry('outdoor', zone)) invalid('outdoor', zone.id, 'width', '바깥 구역 폭을 0%보다 크고 100% 이하로 입력해 주세요.');
+      });
+      draft.fixtures.forEach(function (fixture) { if (!fixture.name.trim()) invalid('fixture', fixture.id, 'name', '지시물 이름을 입력해 주세요.'); });
+      draft.entrances.forEach(function (entrance) {
+        if (entrance.position < 0 || entrance.position >= 1) invalid('entrance', entrance.id, 'position', '출입문 시작 위치를 0% 이상, 100% 미만으로 입력해 주세요.');
+        if (!validWallGeometry('entrance', entrance)) invalid('entrance', entrance.id, 'width', '출입문 폭은 0%보다 커야 하고 벽 끝을 넘지 않아야 합니다.');
+      });
       fieldChecks.forEach(function (field) { var message = fieldErrors[field.kind + '|' + field.id + '|' + field.key] || ''; field.input.setAttribute('aria-invalid', message ? 'true' : 'false'); field.input.classList.toggle('loc-input-invalid', !!message); field.warning.textContent = message; });
       if (!errors.length) {
         try {
@@ -3891,13 +4398,20 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
           var rows = typeof options.getRows === 'function' ? options.getRows() : options.rows || [];
           if (typeof core().layoutBlockers !== 'function') throw new Error('도면 검증 기능을 불러오지 못했습니다. 화면을 새로고침해 주세요.');
           blockers = core().layoutBlockers(originalLayout, normalized, clone(rows));
+          warnings = core().layoutWarnings(normalized);
         } catch (error) { errors.push(errorText(error)); }
       }
       validationHost.replaceChildren(); errors.forEach(function (message) { validationHost.appendChild(el('div', 'loc-field-warning', message)); });
+      warnings.forEach(function (message) { validationHost.appendChild(el('div', 'loc-editor-overlap-warning', message)); });
       showBlockers(blockers); saveButton.disabled = !!(errors.length || blockers.length || saving || clearing || closing);
-      return {valid: !errors.length && !blockers.length, layout: normalized};
+      return {valid: !errors.length && !blockers.length, layout: normalized, warnings: warnings};
     }
-    function changeGeometry(key, delta) { var object = selectedObject(); if (object) mutate(function () { object[key] += delta; constrain(object); }); }
+    function changeGeometry(key, delta) {
+      var object = selectedObject();
+      if (!object) return;
+      var kind = selected.kind, extent = extentKey(kind, key);
+      mutate(function () { object[extent] += delta; constrain(object, kind); });
+    }
     function splitZone(axis) {
       var object = selectedObject(); if (!object || selected.kind !== 'zone' || object[axis] < minimumSize * 2) return;
       mutate(function () {
@@ -3908,20 +4422,41 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       });
     }
     function renderAll() {
-      if (selected && (!selectedObject() || selected.kind === 'rack' && selectedObject().archived)) selected = null;
+      if (selected && !selectedObject()) selected = null;
+      defaultFeaturesButton.hidden = !missingDefaultFeatures().length;
       tempInput.checked = !!draft.temporary; renderSelector(); renderMap(); renderInspector(); updateUndo(); validateDraft();
+    }
+    function confirmOverlap(warnings) {
+      var confirmation = modal('도면 겹침 확인', '지시물과 바닥 구역이 겹칩니다.');
+      warnings.forEach(function (message) { confirmation.body.appendChild(el('p', 'loc-editor-overlap-warning', message)); });
+      confirmation.footer.append(cancelButton(confirmation), button('그래도 도면 저장', function () {
+        confirmation.close(true);
+      }, 'loc-btn loc-btn-primary'));
+      return confirmation.promise;
     }
     async function saveLayout() {
       if (saving || clearing || gesture) return;
+      var serverBlockers = [], response, saved = false;
       try {
         finishFieldEdit();
         var checked = validateDraft(); if (!checked.valid) return; var normalized = checked.layout;
         if (typeof options.onSave !== 'function') throw new Error('도면 저장 기능이 연결되지 않았습니다.');
         saving = true; dialog.error(''); dialog.setBusy(true);
-        var result = assertCallbackResult(await options.onSave(clone(normalized)));
-        dialog.setBusy(false); dialog.close({ layout: normalized, result: result });
-      } catch (error) { dialog.setBusy(false); dialog.error(errorText(error)); var details = error && error.details; var blocked = Array.isArray(details) ? details : details && details.blockers; if (Array.isArray(blocked) && blocked.length) { showBlockers(blocked); saveButton.disabled = true; } }
-      finally { saving = false; }
+        if (checked.warnings.length) {
+          if (!await confirmOverlap(checked.warnings)) return;
+          checked = validateDraft(); if (!checked.valid) return; normalized = checked.layout;
+        }
+        response = await options.onSave(clone(normalized));
+        var result = assertCallbackResult(response);
+        dialog.setBusy(false); dialog.close({ layout: normalized, result: result }); saved = true;
+      } catch (error) {
+        dialog.error(errorText(error));
+        var details = error && error.details || response && response.details, blockers = Array.isArray(details) ? details : details && details.blockers;
+        serverBlockers = Array.isArray(blockers) ? blockers : [];
+      } finally {
+        saving = false; dialog.setBusy(false); if (!saved) validateDraft();
+        if (serverBlockers.length) { showBlockers(serverBlockers); saveButton.disabled = true; }
+      }
     }
     renderAll(); return dialog.promise;
   }
@@ -3937,10 +4472,11 @@ var LocationApp = (function () {
   var layout = C.defaultLayout(), drafts = Object.create(null), prompted = Object.create(null);
   var locationHistory = [], busy = false, picking = false, autoScheduled = false, editTarget = null;
   var OUTBOX_KEY = 'phLocationOutbox', outbox = null, outboxCorrupt = false;
+  var AUTO_INBOUND_KEY = 'phAutoInboundLocation', autoInboundLocation = false;
   var DISPLAY_CACHE_KEY = 'phLocationDisplayCache', loadingProducts = null, loadingEndpoint = '', activeEndpoint = sheetUrl;
   var newUnitIds = new WeakMap();
-  var previousLocationsRequests = Object.create(null);
-  var original = { jsonp: jsonpFetch, load: loadAllProducts, pending: renderPending, products: renderProducts,
+  var previousLocationsRequests = Object.create(null), showUnassignedOnly = false;
+  var original = { jsonp: jsonpFetch, load: loadAllProducts, pending: renderPending, products: renderProducts, dashboard: renderDashboard,
     history: renderHistory, commit: commitAll, cancel: cancelHistory, openEdit: openProdEdit,
     saveEdit: saveProdEdit, addUnit: addUnit, memo: saveMemo, editUnit: editUnit };
   try {
@@ -3952,6 +4488,7 @@ var LocationApp = (function () {
       } else outboxCorrupt = true;
     }
   } catch (_) { outboxCorrupt = true; }
+  try { autoInboundLocation = localStorage.getItem(AUTO_INBOUND_KEY) === '1'; } catch (_) {}
   function clone(value) { return JSON.parse(JSON.stringify(value)); }
   function validOutbox(entry) {
     if (!entry || entry.version !== 1 || typeof entry.endpoint !== 'string' || !entry.endpoint ||
@@ -4039,8 +4576,16 @@ var LocationApp = (function () {
       name: anchor ? anchor.name : String(item.name || '').trim(), barcode: anchor ? anchor.barcode : item.barcode || '', unitLabel: u.unitLabel || '묶음', memo: item.memo || '', stockBox: 0, stockUnit: 0};
   }
   function available(state, totals) { return state.locations.filter(function (loc) { return !loc.orphan && ((totals.boxQty > 0 && loc.boxQty > 0) || (totals.unitQty > 0 && loc.unitQty > 0)); }); }
+  function optionalInboundEnabled() { return locationCapabilities.optionalInboundLocation === 1; }
   function operationFor(mode, item, index, row, totals) {
     var state = operationState(row), d = drafts[draftKey(mode, item, index)], sig = signature(row, totals);
+    if (mode === 'in' && optionalInboundEnabled()) {
+      if (optionalPlacementNeedsReview(d, row, state)) {
+        fail(item.name + ': 보관 위치가 변경되었습니다. 위치를 다시 지정하거나 위치 나중에를 눌러 주세요.', 'CONFLICT');
+      }
+      var plan = optionalInboundPlan(item, index, row, state, totals);
+      return {kind: 'in', totals: clone(totals), allocations: optionalInboundAllocations(plan)};
+    }
     if (d && d.stale) fail(item.name + ': 재고가 변경되어 위치를 다시 선택해야 합니다.', 'CONFLICT');
     if (d && (d.revision !== state.revision || d.rowKey !== draftRowKey(row))) { d.stale = true; fail(item.name + ': 보관 위치가 변경되었습니다. 실제 위치를 다시 선택해 주세요.', 'CONFLICT'); }
     if (mode === 'in') {
@@ -4158,6 +4703,20 @@ var LocationApp = (function () {
     } catch (_) { throw saveUncertain(stored); }
     finally { clearTimeout(timer); }
   }
+  function inboundCompletionItems(data) {
+    var products = new Map(), unassigned = new Set();
+    (data.history || []).forEach(function (entry) {
+      if (entry.type === 'in' && (entry.locationChanges || []).some(function (loc) { return loc.type === 'unassigned' && (loc.boxQty > 0 || loc.unitQty > 0); })) unassigned.add(entry.rowId);
+    });
+    (data.products || []).forEach(function (row) {
+      var productKey = JSON.stringify([sheet(row), row.name]);
+      if (!products.has(productKey)) products.set(productKey, {name: row.name, rows: [], unassigned: false});
+      var item = products.get(productKey);
+      item.rows.push(row);
+      item.unassigned = item.unassigned || unassigned.has(rowId(row));
+    });
+    return Array.from(products.values());
+  }
   async function finishStored(data, current, cleared) {
     var failed = !cleared;
     try {
@@ -4180,7 +4739,12 @@ var LocationApp = (function () {
     } catch (_) { failed = true; }
     try { await refresh(); } catch (_) { failed = true; }
     if (failed) showToast('시트에 저장했습니다. 화면 정보가 다르면 새로고침해 주세요.', 'warn');
-    else if (!current.context || !current.context.suppressSaveToast) showToast('시트에 저장했습니다.', 'ok');
+    else if (current.context && current.context.mode === 'in' && optionalInboundEnabled()) {
+      try {
+        var items = inboundCompletionItems(data);
+        if (items.length) showInboundCompletion(items); else showToast('시트에 저장했습니다.', 'ok');
+      } catch (_) { showToast('시트에 저장했습니다.', 'ok'); }
+    } else if (!current.context || !current.context.suppressSaveToast) showToast('시트에 저장했습니다.', 'ok');
     return data;
   }
   async function sendStored() {
@@ -4225,9 +4789,10 @@ var LocationApp = (function () {
     drafts[draftKey(mode, item, index)] = {operation: clone(op), signature: signature(row, target(item, index)), revision: C.normalizeState(row, layout).revision, rowKey: draftRowKey(row), selectedId: selectedId || selectedLocation && selectedLocation.id || null, selectedLocation: selectedLocation, stale: false};
   }
   function inboundGuidance(row, state) {
+    var guidance = optionalInboundEnabled() ? '위치는 지금 지정하거나 나중에 지정할 수 있습니다' : '이번에 놓을 위치를 선택해 주세요.';
     if (state.locations.length) return '';
-    if (row.packageAnchor) return '새 포장 단위입니다. 이번에 놓을 위치를 선택해 주세요.';
-    return row.isNew ? '처음 등록하는 제품입니다. 이번에 놓을 위치를 선택해 주세요.' : '현재 재고가 0개입니다. 이번에 놓을 위치를 선택해 주세요.';
+    if (row.packageAnchor) return '새 포장 단위입니다. ' + guidance;
+    return (row.isNew ? '처음 등록하는 제품입니다. ' : '현재 재고가 0개입니다. ') + guidance;
   }
   function previousLocationsFor(row, state) {
     if (row.isNew || state.locations.length) return undefined;
@@ -4268,6 +4833,12 @@ var LocationApp = (function () {
   async function choose(mode, id, index, action, selected) {
     if (entryLocked()) fail('저장 결과를 먼저 확인한 뒤 수량을 바꿔 주세요.'); if (picking) return; var item = itemBy(mode, id); if (!item) return;
     var row = pendingRow(item, index, mode), state = operationState(row), totals = target(item, index), d = drafts[draftKey(mode, item, index)];
+    if (mode === 'in' && optionalInboundEnabled()) {
+      if (!selected) return pickInboundLocation(item, index);
+      placeOptionalInbound(item, index, row, state, selected);
+      decoratePending('in');
+      return;
+    }
     if (!totals.boxQty && !totals.unitQty && mode === 'in') {
       picking = true;
       try {
@@ -4287,15 +4858,21 @@ var LocationApp = (function () {
       if (op && !entryLocked() && itemBy(mode, id) === item && signature(pendingRow(item, index, mode), target(item, index)) === signature(row, totals)) setDraft(mode, item, index, row, op);
     } finally { picking = false; decoratePending(mode); }
   }
-  async function view(rows) {
+  async function view(rows, initialAssignRowId) {
     if (!Array.isArray(rows)) rows = [rows];
     function currentRows() { return rows.map(function (row) { var current = row.isNew ? row : resolve(identity(row), row.name) || row; return Object.assign({}, current, {locationState: C.normalizeStateForView(current, layout)}); }); }
-    return U.view({layout: layout, rows: currentRows(), allowOrphanRecovery: locationCapabilities.orphanRecovery === 1, onManage: async function (row, location) {
+    return U.view({layout: layout, rows: currentRows(), initialAssignRowId: initialAssignRowId, allowOrphanRecovery: locationCapabilities.orphanRecovery === 1, onManage: async function (row, location) {
       assertWritable(); var current = resolve(identity(row), row.name);
       if (!current) fail('품목 목록을 새로고침한 뒤 위치를 다시 확인해 주세요.', 'ROW_NOT_FOUND');
       var result = await manage(current, location); if (!result) return null;
       return {layout: layout, rows: currentRows(), focusLocation: result.focusLocation};
     }});
+  }
+  function viewUnassigned(rows) {
+    var current = rows.map(function (row) { return resolve(identity(row), row.name); }).filter(Boolean);
+    var row = current.find(function (p) { return C.normalizeStateForView(p, layout).locations.some(function (loc) { return loc.type === 'unassigned' && (loc.boxQty || loc.unitQty); }); });
+    if (!row) fail('현재 위치를 지정할 미등록 재고가 없습니다.');
+    return view(current, rowId(row));
   }
   async function manage(row, location) {
     if (!await ensureWriteCapability()) fail('현재 연결에서는 위치 수정이 지원되지 않습니다.', 'CAPABILITY_UNAVAILABLE');
@@ -4354,6 +4931,87 @@ var LocationApp = (function () {
   }
   function inboundAllocations(lines) {
     return lines.filter(function (line) { return line.location && (line.boxQty || line.unitQty); });
+  }
+  var inboundKinds = ['boxQty', 'unitQty'];
+  function checkInboundLocation(location) {
+    C.locationLabel(location, layout);
+    if (location.type === 'floor' && C.floorPlacementIssue) {
+      var issue = C.floorPlacementIssue(location.x, location.y, layout);
+      if (issue) fail(issue, 'UNSAFE_FLOOR_PLACEMENT');
+    }
+  }
+  function isUsableInboundLocation(location) {
+    if (location.type === 'unassigned' || location.orphan) return false;
+    try { checkInboundLocation(location); return true; }
+    catch (_) { return false; }
+  }
+  function realInboundLocations(state) {
+    return state.locations.filter(isUsableInboundLocation);
+  }
+  function optionalPlacementNeedsReview(draft, row, state) {
+    if (!draft || !draft.optionalInbound || !draft.optionalInbound.lines.length || draft.rowKey !== draftRowKey(row)) return false;
+    return draft.stale || draft.revision !== state.revision || draft.optionalInbound.lines.some(function (line) { return !isUsableInboundLocation(line.location); });
+  }
+  function optionalInboundPlan(item, index, row, state, totals) {
+    var draft = drafts[draftKey('in', item, index)], saved = draft && draft.optionalInbound;
+    var valid = saved && draft.rowKey === draftRowKey(row) && !optionalPlacementNeedsReview(draft, row, state);
+    var current = realInboundLocations(state), defaultPlace = current.length === 1 ? current[0] : null;
+    var lines = valid ? clone(saved.lines) : defaultPlace ? [inboundLine(defaultPlace)] : [];
+    var automatic = valid ? saved.automatic : !!defaultPlace;
+    var remaining = clone(totals || target(item, index));
+    lines.forEach(function (line) {
+      inboundKinds.forEach(function (kind) {
+        line[kind] = automatic ? remaining[kind] : Math.min(line[kind], remaining[kind]);
+        remaining[kind] -= line[kind];
+      });
+    });
+    return {lines: lines, automatic: automatic, remaining: remaining};
+  }
+  function optionalInboundAllocations(plan) {
+    var allocations = inboundAllocations(plan.lines);
+    if (plan.remaining.boxQty || plan.remaining.unitQty) {
+      allocations.push(Object.assign({location: {id: C.UNASSIGNED_ID, type: 'unassigned', label: '위치 미등록'}}, plan.remaining));
+    }
+    return allocations;
+  }
+  function saveOptionalInboundPlan(item, index, row, state, plan) {
+    drafts[draftKey('in', item, index)] = {rowKey: draftRowKey(row), revision: state.revision,
+      optionalInbound: {lines: clone(plan.lines), automatic: plan.automatic}, stale: false};
+  }
+  function placeOptionalInbound(item, index, row, state, place) {
+    if (place.type === 'unassigned' || place.orphan) fail('실제로 놓을 위치를 선택해 주세요.');
+    checkInboundLocation(place);
+    var plan = optionalInboundPlan(item, index, row, state);
+    if (!plan.lines.some(function (line) { return line.location.id === place.id; })) {
+      plan.automatic = !plan.lines.length;
+      plan.lines.push(inboundLine(place));
+    }
+    saveOptionalInboundPlan(item, index, row, state, plan);
+  }
+  function optionalAllocationLabel(line) {
+    var parts = [];
+    if (line.boxQty) parts.push(line.boxQty + '개');
+    if (line.unitQty) parts.push('낱개 ' + line.unitQty + '개');
+    return C.locationLabel(line.location, layout) + ' ' + parts.join(' · ');
+  }
+  function refreshInboundConfirmSummary() {
+    var bar = document.getElementById('cb-in-summary');
+    if (!bar || !optionalInboundEnabled()) return;
+    var previous = document.getElementById('la-in-confirm-summary');
+    if (previous) previous.remove();
+    var planned = node('ul', 'la-in-confirm-summary'); planned.id = 'la-in-confirm-summary'; planned.setAttribute('aria-label', '확정할 입고 상세');
+    list('in').forEach(function (item) {
+      item.unitRows.forEach(function (_, index) {
+        try {
+          var totals = target(item, index); if (!totals.boxQty && !totals.unitQty) return;
+          var row = pendingRow(item, index, 'in'), state = operationState(row);
+          var labels = optionalInboundAllocations(optionalInboundPlan(item, index, row, state, totals)).map(optionalAllocationLabel);
+          var name = (row.name || '신규 품목') + (item.unitRows.length > 1 ? ' · ' + row.unitLabel : '');
+          planned.appendChild(node('li', '', name + ' ' + quantity(totals) + ' 입고 (' + labels.join(', ') + ')'));
+        } catch (_) {} // The card shows validation details for this row.
+      });
+    });
+    if (planned.children.length) bar.appendChild(planned);
   }
   function inboundLines(item, index, row, state) {
     var draft = drafts[draftKey('in', item, index)];
@@ -4427,7 +5085,8 @@ var LocationApp = (function () {
       return;
     }
     var state = operationState(row), originLayout = layout.revision, endpoint = sheetUrl;
-    var lines = inboundLines(item, index, row, state);
+    var optional = optionalInboundEnabled();
+    var lines = optional ? optionalInboundPlan(item, index, row, state).lines : inboundLines(item, index, row, state);
     var places = new Map();
     state.locations.concat(lines.map(function (line) { return line.location; })).forEach(function (loc) {
       if (loc && loc.type !== 'unassigned' && !loc.orphan) places.set(loc.id, loc);
@@ -4439,6 +5098,15 @@ var LocationApp = (function () {
       var current = pendingRow(item, index, 'in'), currentState = operationState(current);
       if (draftRowKey(current) !== draftRowKey(row) || currentState.revision !== state.revision || layout.revision !== originLayout || sheetUrl !== endpoint) fail('재고 또는 도면이 변경되었습니다. 위치를 다시 선택해 주세요.', 'CONFLICT');
       if (place.type === 'unassigned') fail('실제로 놓을 위치를 선택해 주세요.');
+      if (optional) {
+        placeOptionalInbound(item, index, current, currentState, place);
+        picking = false;
+        decoratePending('in');
+        var newPosition = optionalInboundPlan(item, index, current, currentState).lines.findIndex(function (line) { return line.location.id === place.id; });
+        var field = document.getElementById('la-in-' + item.id + '-' + index + '-' + newPosition + '-boxQty');
+        if (field) field.focus({preventScroll: true});
+        return;
+      }
       lines = inboundLines(item, index, current, currentState);
       var destination = lines.find(function (line) { return line.location && line.location.id === place.id; });
       if (!destination) { destination = inboundLine(place); lines.push(destination); }
@@ -4504,7 +5172,9 @@ var LocationApp = (function () {
     return !row.isNew && !item.isNew || !!row.packageAnchor || !!String(item.name || '').trim() && newInboundIntents.get(item.unitRows[index]) === draftRowKey(row);
   }
   function autoChooseInbound(item, index, row, state, lines) {
-    if (state.locations.some(function (loc) { return !loc.orphan; }) || index !== (Number(item.selectedUnit) || 0) || lines.some(function (line) { return line.location; }) || entryLocked() || picking || autoScheduled) return;
+    var optional = optionalInboundEnabled();
+    if (optional && (mode !== 'in' || !autoInboundLocation || (drafts[draftKey('in', item, index)] || {}).optionalInbound)) return;
+    if ((!optional && state.locations.some(function (loc) { return !loc.orphan; })) || index !== (Number(item.selectedUnit) || 0) || lines.some(function (line) { return line.location; }) || entryLocked() || picking || autoScheduled) return;
     if (!newInboundCanAutoChoose(item, index, row)) return;
     var unit = item.unitRows[index]; if (!newUnitIds.has(unit)) newUnitIds.set(unit, uuid());
     var autoKey = newUnitIds.get(unit) + ':' + draftRowKey(row) + ':' + state.revision;
@@ -4513,6 +5183,7 @@ var LocationApp = (function () {
     setTimeout(function () {
       autoScheduled = false;
       if (itemBy('in', item.id) !== item || item.unitRows[index] !== unit || index !== (Number(item.selectedUnit) || 0) || entryLocked() || picking) return;
+      if (optional && (mode !== 'in' || !autoInboundLocation || (drafts[draftKey('in', item, index)] || {}).optionalInbound)) return;
       var current;
       try { current = pendingRow(item, index, 'in'); } catch (e) { return toast(e); }
       if (!newInboundCanAutoChoose(item, index, current) || draftRowKey(current) !== draftRowKey(row)) return;
@@ -4520,6 +5191,117 @@ var LocationApp = (function () {
       prompted[autoKey] = true;
       pickInboundLocation(item, index).catch(toast);
     }, 0);
+  }
+  function optionalInboundControls(container, positionStrip, item, index, row, state, initial) {
+    var packageName = row.unitLabel || '묶음', prefix = 'la-in-' + item.id + '-' + index + '-';
+    var controls = [], draftKeyValue = draftKey('in', item, index);
+    var kinds = index === 0 && hasLegacyLoose(row, state.locations) ? inboundKinds : ['boxQty'];
+    var chipArea = positionStrip || container;
+    function actionLabel(text) { return item.unitRows.length > 1 ? packageName + ' · ' + text : text; }
+    initial.lines.forEach(function (line) {
+      var name = C.locationLabel(line.location, layout);
+      var chip = button(actionLabel(name), function () { return viewPending(item, index, 'in', line.location); }, 'la-in-location-label la-out-location-label');
+      chip.setAttribute('aria-label', actionLabel(name) + ' 보관 위치 보기'); chipArea.appendChild(chip);
+    });
+    if (!initial.lines.length) chipArea.appendChild(node('span', 'la-in-unassigned', actionLabel('위치 미등록 (나중에 지정)')));
+    var chooseText = initial.lines.length ? '다른 위치 추가' : '위치 지정';
+    var chooseLocation = button(chooseText, function () { return pickInboundLocation(item, index); }, 'la-in-add-location');
+    if (item.unitRows.length > 1) chooseLocation.setAttribute('aria-label', packageName + ' ' + chooseText);
+    chipArea.appendChild(chooseLocation);
+    if (initial.lines.length || optionalPlacementNeedsReview(drafts[draftKeyValue], row, state)) {
+      var later = button('위치 나중에', function () {
+        if (entryLocked() || picking || itemBy('in', item.id) !== item) return;
+        var current = pendingRow(item, index, 'in'), currentState = operationState(current);
+        saveOptionalInboundPlan(item, index, current, currentState, {lines: [], automatic: false});
+        decoratePending('in');
+      }, 'la-in-later');
+      if (item.unitRows.length > 1) later.setAttribute('aria-label', packageName + ' 위치 나중에');
+      chipArea.appendChild(later);
+    }
+
+    var totalRow = node('div', 'la-in-total-row');
+    var placement = node('div', 'la-note la-in-optional-plan'); placement.setAttribute('aria-live', 'polite');
+    function drawValues(plan, updateSummary) {
+      var totals = target(item, index);
+      controls.forEach(function (entry) {
+        var line = entry.locationId && plan.lines.find(function (line) { return line.location.id === entry.locationId; });
+        var amount = entry.locationId ? line ? line[entry.kind] : 0 : totals[entry.kind];
+        entry.input.value = amount;
+        if (line) entry.input.max = amount + plan.remaining[entry.kind];
+      });
+      placement.textContent = optionalInboundAllocations(plan).map(optionalAllocationLabel).join(' · ');
+      if (updateSummary) refreshInboundConfirmSummary();
+    }
+    function update(value, kind, locationId) {
+      if (entryLocked() || picking || itemBy('in', item.id) !== item) return;
+      var amount = count(value), current = pendingRow(item, index, 'in'), currentState = operationState(current);
+      if (locationId) {
+        var plan = optionalInboundPlan(item, index, current, currentState);
+        var line = plan.lines.find(function (candidate) { return candidate.location.id === locationId; });
+        if (!line) fail('입고 위치가 변경되었습니다. 위치를 다시 선택해 주세요.', 'CONFLICT');
+        var maximum = line[kind] + plan.remaining[kind];
+        line[kind] = Math.min(amount, maximum);
+        if (amount > maximum) showToast('이 위치에 배정할 수 있는 수량인 ' + maximum + '개로 맞췄습니다.', 'warn');
+        plan.automatic = false;
+        saveOptionalInboundPlan(item, index, current, currentState, plan);
+      } else {
+        var originalInput = document.getElementById(kind === 'boxQty' ? 'uqty-' + item.id + '-' + index : 'extra-' + item.id);
+        if (kind === 'boxQty') item.unitRows[index].qty = amount; else item.extraUnits = amount;
+        if (originalInput) originalInput.value = amount;
+        var existing = drafts[draftKeyValue];
+        if (existing && existing.optionalInbound && !existing.stale && existing.rowKey === draftRowKey(current) && existing.revision === currentState.revision) {
+          saveOptionalInboundPlan(item, index, current, currentState, optionalInboundPlan(item, index, current, currentState));
+        }
+      }
+      var updated = optionalInboundPlan(item, index, current, currentState);
+      drawValues(updated, true);
+      item.selectedUnit = index;
+      if (!locationId && amount > 0) {
+        noteInboundIntent(item, index, 'quantity');
+        autoChooseInbound(item, index, current, currentState, updated.lines);
+      }
+    }
+    function counter(parent, kind, line, lineIndex) {
+      var placeName = line && C.locationLabel(line.location, layout);
+      var unitName = kind === 'boxQty' ? packageName : '기존 낱개';
+      var spoken = unitName + (placeName ? ' ' + placeName + ' 배정 수량' : ' 입고 수량');
+      var rowEl = node('div', 'la-in-quantity-line la-out-quantity-line');
+      var title = node('div', 'la-in-quantity-description'), heading = node('div', 'la-in-quantity-heading');
+      heading.appendChild(node('strong', 'la-in-quantity-name', placeName ? kind === 'unitQty' ? '낱개 배정' : '배정 수량' : unitName));
+      if (!line && kind === 'boxQty') {
+        var edit = button('변경', function () { return editUnitSafe('in', item.id, index); }, 'la-in-unit-edit la-out-unit-edit');
+        edit.setAttribute('aria-label', packageName + ' 단위 변경'); heading.appendChild(edit);
+      }
+      title.appendChild(heading);
+      if (!line) title.appendChild(node('span', 'la-note', '재고 ' + Number(kind === 'boxQty' ? row.stockBox || 0 : row.stockUnit || 0) + '개'));
+      var input = node('input', 'qs-val'); var locationId = line && line.location.id;
+      input.id = prefix + (line ? lineIndex : 'total') + '-' + kind;
+      input.type = 'number'; input.min = 0; input.step = 1; input.inputMode = 'numeric'; input.setAttribute('aria-label', spoken);
+      function changeValue(value) {
+        try { update(value, kind, locationId); }
+        catch (error) { drawValues(optionalInboundPlan(item, index, row, state)); toast(error); }
+      }
+      function step(delta) { return function () { changeValue(Math.max(0, Number(input.value || 0) + delta)); }; }
+      var minus = button('−', step(-1), 'qs-btn'), plus = button('+', step(1), 'qs-btn');
+      minus.setAttribute('aria-label', spoken + ' 1개 줄이기'); plus.setAttribute('aria-label', spoken + ' 1개 늘리기');
+      input.addEventListener('change', function () { changeValue(input.value); });
+      var group = node('div', 'la-in-counter la-out-counter'); group.append(minus, input, plus);
+      rowEl.append(title, group); parent.appendChild(rowEl);
+      controls.push({kind: kind, locationId: locationId, input: input});
+    }
+    kinds.forEach(function (kind) { counter(totalRow, kind); });
+    container.appendChild(totalRow);
+    initial.lines.forEach(function (line, position) {
+      var name = C.locationLabel(line.location, layout), rowEl = node('div', 'la-in-location-row la-in-optional-allocation');
+      rowEl.setAttribute('data-location-label', name); rowEl.appendChild(node('div', 'la-note la-in-quantity-place', name));
+      kinds.forEach(function (kind) { counter(rowEl, kind, line, position); });
+      container.appendChild(rowEl);
+    });
+    container.appendChild(placement);
+    if (!initial.lines.length) container.appendChild(node('div', 'la-note la-in-guidance', inboundGuidance(row, state) || '위치는 지금 지정하거나 나중에 지정할 수 있습니다'));
+    if (state.locations.some(function (loc) { return loc.orphan; })) container.appendChild(button('도면에 없는 위치 확인', function () { return view([row]); }, 'la-button'));
+    if (index !== 0 && hasLegacyLoose(row, state.locations)) container.appendChild(node('div', 'la-note la-legacy-loose-notice', '기존 낱개 재고 ' + row.stockUnit + '개가 별도로 남아 있습니다. 보관 위치와 품목 수정에서 확인할 수 있습니다.'));
+    drawValues(initial);
   }
   function inboundControls(container, positionStrip, item, index, row, state, lines) {
     var guidanceShown = false;
@@ -4677,11 +5459,20 @@ var LocationApp = (function () {
           hideOriginalQuantity(anchor);
           if (index === 0) hideOriginalQuantity(looseAnchor);
           if (mode === 'in') {
-            var lines = inboundLines(item, index, row, state);
-            if (!d && lines.length === 1 && lines[0].location && (totals.boxQty || totals.unitQty)) saveInboundLines(item, index, row, state, lines);
-            inboundControls(after, positionStrip, item, index, row, state, lines);
-            autoChooseInbound(item, index, row, state, lines);
-            if (d && d.stale) after.appendChild(node('div', 'la-error', '재고가 변경되었습니다. 입고 위치를 다시 선택해 주세요.'));
+            if (optionalInboundEnabled()) {
+              var optionalPlan = optionalInboundPlan(item, index, row, state, totals);
+              optionalInboundControls(after, positionStrip, item, index, row, state, optionalPlan);
+              autoChooseInbound(item, index, row, state, optionalPlan.lines);
+              if (optionalPlacementNeedsReview(d, row, state)) {
+                after.appendChild(node('div', 'la-error', '보관 위치가 변경되었습니다. 위치를 다시 지정하거나 위치 나중에를 눌러 주세요.'));
+              }
+            } else {
+              var lines = inboundLines(item, index, row, state);
+              if (!d && lines.length === 1 && lines[0].location && (totals.boxQty || totals.unitQty)) saveInboundLines(item, index, row, state, lines);
+              inboundControls(after, positionStrip, item, index, row, state, lines);
+              autoChooseInbound(item, index, row, state, lines);
+              if (d && d.stale) after.appendChild(node('div', 'la-error', '재고가 변경되었습니다. 입고 위치를 다시 선택해 주세요.'));
+            }
           } else {
             outgoingControls(after, item, index, row, state);
             if (d && d.operation && d.signature === signature(row, totals) && !d.stale) after.appendChild(node('div', 'la-draft-status', '배정 완료 · ' + quantity(totals) + ' (확정 전)'));
@@ -4695,12 +5486,15 @@ var LocationApp = (function () {
         }
       });
     });
+    if (mode === 'in') refreshInboundConfirmSummary();
     lockPendingControls();
   }
   function clearLocationDecorations() {
     document.querySelectorAll('.la-owned,.la-product-tools').forEach(function (element) { element.remove(); });
     document.querySelectorAll('[data-la-out-hidden]').forEach(function (element) { element.hidden = false; element.removeAttribute('data-la-out-hidden'); element.classList.remove('la-out-original-hidden'); });
     var settings = document.getElementById('la-layout-settings'); if (settings) settings.remove();
+    var automatic = document.getElementById('la-auto-inbound-setting'); if (automatic) automatic.remove();
+    var summary = document.getElementById('la-in-confirm-summary'); if (summary) summary.remove();
   }
   function lockPendingControls() {
     var locked = entryLocked();
@@ -4741,12 +5535,86 @@ var LocationApp = (function () {
     b.disabled = busy; e.appendChild(b);
     document.body.appendChild(e);
   }
+  function hasUnassignedStock(row) {
+    if (!(Number(row.stockBox) > 0 || Number(row.stockUnit) > 0)) return false;
+    try {
+      return C.normalizeStateForView(row, layout).locations.some(function (loc) {
+        return loc.type === 'unassigned' && (loc.boxQty > 0 || loc.unitQty > 0);
+      });
+    } catch (_) { return false; }
+  }
+  function chooseUnassignedFilter(fromDashboard) {
+    showUnassignedOnly = fromDashboard || !showUnassignedOnly;
+    if (showUnassignedOnly) prodLowFilter = false;
+    var search = document.getElementById('prod-search'), drop = document.getElementById('prod-drop');
+    if (drop) drop.classList.remove('open');
+    if (fromDashboard) {
+      if (search) search.value = '';
+      goMode('prod');
+    } else renderProducts(search ? search.value : '');
+  }
+  function decorateUnassignedDashboard() {
+    var stockCount = document.getElementById('dash-in-count');
+    if (!enabled || !stockCount) return;
+    var dashboardCard = document.getElementById('la-dash-unassigned');
+    if (!dashboardCard) {
+      var originalCard = stockCount.closest('.dash-card');
+      if (!originalCard || !originalCard.parentElement) return;
+      dashboardCard = button('', function () { chooseUnassignedFilter(true); }, 'dash-card la-unassigned-dashboard la-owned');
+      dashboardCard.id = 'la-dash-unassigned';
+      var total = node('span', 'dash-num warn'); total.id = 'la-dash-unassigned-count';
+      dashboardCard.append(node('span', 'dash-label', '위치 미등록'), total, node('span', 'dash-sub', '품목'));
+      originalCard.parentElement.appendChild(dashboardCard);
+    }
+    var unique = new Set();
+    allSheetProducts.forEach(function (row) {
+      if (hasUnassignedStock(row)) unique.add(JSON.stringify([sheet(row), row.name]));
+    });
+    document.getElementById('la-dash-unassigned-count').textContent = String(unique.size);
+    dashboardCard.setAttribute('aria-label', '위치 미등록 ' + unique.size + '개 품목');
+  }
+  function showInboundCompletion(items) {
+    var previous = document.getElementById('la-inbound-completion');
+    if (previous) previous.remove();
+    if (!items.length) return;
+    var text = items.length + '개 품목 입고 완료';
+    var unassigned = items.filter(function (item) { return item.unassigned; });
+    if (!unassigned.length) { showToast(text, 'ok'); return; }
+    var notice = node('section', 'la-inbound-completion la-owned'); notice.id = 'la-inbound-completion';
+    notice.setAttribute('aria-label', '입고 결과');
+    var status = node('p', '', text + ' · 이 중 ' + unassigned.length + '개 품목은 위치 미등록입니다');
+    status.setAttribute('role', 'status');
+    var assign = button('지금 지정', function () {
+      notice.remove();
+      return viewUnassigned(unassigned[0].rows);
+    }, 'la-button la-selected');
+    var close = button('×', function () { notice.remove(); }, 'la-inbound-completion-close');
+    close.setAttribute('aria-label', '입고 알림 닫기');
+    notice.append(status, assign, close);
+    var inboundView = document.getElementById('view-in');
+    if (inboundView) inboundView.prepend(notice); else document.body.appendChild(notice);
+  }
   function decorateProducts(query) {
-    if (!enabled) return; var q = String(query || '').toLowerCase().trim(), rows = allSheetProducts.slice();
+    if (!enabled) { showUnassignedOnly = false; return; }
+    var list = document.getElementById('prod-list');
+    if (!list) return;
+    if (prodLowFilter) showUnassignedOnly = false;
+    var filter = document.getElementById('la-unassigned-filter');
+    if (!filter) {
+      filter = button('위치 미등록 있음', function () { chooseUnassignedFilter(false); }, 'la-button la-unassigned-filter la-owned');
+      filter.id = 'la-unassigned-filter'; list.before(filter);
+    }
+    filter.setAttribute('aria-pressed', String(showUnassignedOnly));
+    filter.classList.toggle('la-selected', showUnassignedOnly);
+    var q = String(query || '').toLowerCase().trim(), rows = allSheetProducts.slice();
     if (prodLowFilter) rows = rows.filter(function (p) { return p.stockBox === 0 && !(p.stockUnit || 0); });
     if (q) rows = rows.filter(function (p) { return p.name && p.name.toLowerCase().includes(q) || String(p.barcode || '').includes(q); });
-    document.querySelectorAll('#prod-list .prod-item').forEach(function (element, index) {
-      var row = rows[index]; if (!row) return; var tools = node('div', 'la-product-tools');
+    var visible = 0;
+    list.querySelectorAll('.prod-item').forEach(function (element, index) {
+      var row = rows[index]; if (!row) return;
+      if (showUnassignedOnly && !hasUnassignedStock(row)) { element.remove(); return; }
+      visible++;
+      var tools = node('div', 'la-product-tools');
       var stock = element.querySelector('.prod-stock'); if (stock && Number(row.stockUnit || 0) > 0) stock.textContent = row.stockBox + ' · 기존 낱개 ' + row.stockUnit;
       element.querySelectorAll('.la-product-tools').forEach(function (old) { old.remove(); });
       var card = button('', function () { return view(allSheetProducts.filter(function (p) { return p.name === row.name && sheet(p) === sheet(row); })); }, 'la-current la-location-card');
@@ -4756,12 +5624,17 @@ var LocationApp = (function () {
       tools.appendChild(card); element.appendChild(tools);
       var edit = element.querySelector('.prod-edit-btn'); if (edit && !edit.hasAttribute('data-la-edit-bound')) { edit.removeAttribute('onclick'); edit.setAttribute('data-la-edit-bound', 'true'); edit.addEventListener('click', function () { var current = resolve(identity(row), row.name) || row; openSpecificEdit(current); }); }
     });
+    if (showUnassignedOnly && !visible) list.replaceChildren(node('div', 'la-unassigned-empty', '위치 미등록 재고가 있는 품목이 없습니다.'));
   }
   async function editWarehouseLayout() {
     if (!await ensureWriteCapability()) fail('현재 연결에서는 도면 저장이 지원되지 않습니다.', 'CAPABILITY_UNAVAILABLE');
     var baseRevision = layout.revision;
     return U.editLayout({layout: layout, getRows: function () { return clone(allSheetProducts); }, onSave: function (next) {
-      return submit({action: 'saveWarehouseLayout', requestId: uuid(), expectedRevision: baseRevision, layout: next}, {});
+      var validated = C.validateLayout(next);
+      if (validated.schemaVersion === 2 && locationCapabilities.warehouseLayoutV2 !== 1) {
+        fail('연결된 서버에서 바깥 구역·지시물·출입문을 아직 저장할 수 없습니다.', 'CAPABILITY_UNAVAILABLE');
+      }
+      return submit({action: 'saveWarehouseLayout', requestId: uuid(), expectedRevision: baseRevision, layout: validated}, {});
     }});
   }
   function decorateLayoutSettings() {
@@ -4774,6 +5647,17 @@ var LocationApp = (function () {
       section.appendChild(button('창고 도면 설정', editWarehouseLayout));
       container.appendChild(section);
     }
+    if (container && optionalInboundEnabled() && !document.getElementById('la-auto-inbound-setting')) {
+      var inboundSetting = node('label', 'la-auto-inbound-setting'); inboundSetting.id = 'la-auto-inbound-setting';
+      var automatic = node('input'); automatic.type = 'checkbox'; automatic.checked = autoInboundLocation;
+      automatic.addEventListener('change', function () {
+        autoInboundLocation = automatic.checked;
+        try { localStorage.setItem(AUTO_INBOUND_KEY, automatic.checked ? '1' : '0'); }
+        catch (_) { showToast('이 기기에 설정을 기억하지 못했습니다.', 'warn'); }
+      });
+      inboundSetting.append(automatic, node('span', '', '입고 시 위치 선택 창 자동으로 열기'));
+      container.appendChild(inboundSetting);
+    }
     var header = document.querySelector('.header-row');
     if (header && !document.getElementById('la-settings-open')) {
       var settings = button('⚙', function () { goMode('cfg'); }, 'la-settings-open');
@@ -4782,7 +5666,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.12.1', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.12.3', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
@@ -4801,6 +5685,12 @@ var LocationApp = (function () {
   function historyDetails(record) {
     return (Array.isArray(record.locationChanges) ? record.locationChanges : []).map(function (loc) {
       try {
+        if (record.type === 'in' && loc.type === 'unassigned' && !record.isCancellation && !record.undoOf && (loc.boxQty > 0 || loc.unitQty > 0)) {
+          var unassigned = [];
+          if (loc.boxQty > 0) unassigned.push(loc.boxQty + '개');
+          if (loc.unitQty > 0) unassigned.push('낱개 ' + loc.unitQty + '개');
+          return '위치 미등록 ' + unassigned.join(' / ');
+        }
         var parts = [];
         if (loc.boxQty) parts.push((loc.unitLabel || record.unitLabel || '수량') + ' ' + (loc.boxQty > 0 ? '+' : '') + loc.boxQty);
         if (loc.unitQty) parts.push('기존 낱개 ' + (loc.unitQty > 0 ? '+' : '') + loc.unitQty);
@@ -5052,6 +5942,7 @@ var LocationApp = (function () {
     if (!enabled) lockPendingControls();
   };
   renderProducts = function (query) { original.products(query); decorateProducts(query); };
+  renderDashboard = function () { original.dashboard(); decorateUnassignedDashboard(); };
   renderHistory = function () { original.history(); decorateHistory(); };
   commitAll = commit; cancelHistory = cancel; saveProdEdit = saveEdit; saveMemo = saveMemoSafe; addUnit = addUnitSafe; editUnit = editUnitSafe;
   openProdEdit = function (barcode, name) { if (!enabled) { var selected = allSheetProducts.find(function (p) { return barcode && p.barcode === barcode || p.name === name; }); editTarget = selected ? identity(selected) : null; return original.openEdit(barcode, name); } var matches = allSheetProducts.filter(function (p) { return p.name === name && (!barcode || p.barcode === barcode); }); if (matches.length !== 1) return toast('품목 목록에서 수정할 단위 행의 수정 버튼을 눌러 주세요.'); openSpecificEdit(matches[0]); };
