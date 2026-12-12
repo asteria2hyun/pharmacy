@@ -304,7 +304,8 @@ button.loc-shelf{cursor:pointer}.loc-shelf-occupied{background:#f5f3ff;border-co
 .loc-view-shelf-product{overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:anywhere}
 
 /* Map/picker captions and draft-only layout validation. */
-.loc-map>.loc-floor-zone-caption{position:absolute;z-index:4;display:block;border-radius:3px;background:rgba(248,250,252,.93);padding:2px;pointer-events:none;line-height:1.2;overflow-wrap:anywhere;word-break:keep-all}
+.loc-map>.loc-floor-zone-caption{position:absolute;z-index:1;display:block;border-radius:3px;background:rgba(248,250,252,.93);padding:2px;pointer-events:none;line-height:1.2;overflow-wrap:anywhere;word-break:keep-all}
+.loc-map>.loc-floor-zone-caption-fallback{opacity:.75}
 .loc-map>.loc-floor-pin:disabled{opacity:1;cursor:default}
 
 /* The exterior lanes surround an independent interior coordinate system. */
@@ -3043,11 +3044,15 @@ var LocationCore = (function () {
       var d = rectangleDistance(x, y, rack, rack.width, rack.height);
       if (d < distance) { distance = d; nearest = rack; }
     });
-    return nearest && distance <= 0.12 * 0.12 ? nearest.number + '번 렉 앞' : '바닥 위치';
+    return nearest && distance <= 0.12 * 0.12 ? nearest.number + '번 렉 근처' : '바닥 위치';
+  }
+  function isLegacyAutoFloorLabel(input) {
+    return input.labelMode === undefined && typeof input.label === 'string' &&
+      /^(\d+번 렉 (앞|근처)|바닥 위치)$/.test(input.label.trim());
   }
   function floorDisplayLabel(input,inputLayout) {
     var layout=layoutOrDefault(inputLayout),x=coordinate(input.x,'핀 가로 위치'),y=coordinate(input.y,'핀 세로 위치');
-    if(input.labelMode!=='auto'&&typeof input.label==='string'&&input.label.trim())return text(input.label,'핀 표시명',120,false);
+    if(input.labelMode!=='auto'&&!isLegacyAutoFloorLabel(input)&&typeof input.label==='string'&&input.label.trim())return text(input.label,'핀 표시명',120,false);
     var zones=layout.floorZones.filter(function(zone){return !zone.archived&&x>=zone.x&&x<=zone.x+zone.width&&y>=zone.y&&y<=zone.y+zone.height;});
     zones.sort(function(a,b){return a.width*a.height-b.width*b.height||a.id.localeCompare(b.id);});
     return zones.length?zones[0].label:nearestRackLabel(x,y,layout);
@@ -3109,8 +3114,10 @@ var LocationCore = (function () {
         x: coordinate(input.x, '핀 가로 위치'), y: coordinate(input.y, '핀 세로 위치')};
       var label = text(input.label, '핀 표시명', 120, true);
       if(input.labelMode!==undefined&&input.labelMode!=='auto'&&input.labelMode!=='manual')fail('VALIDATION','핀 표시명 방식을 확인해 주세요.');
-      result.label=input.labelMode==='auto'?'':label;
-      if(input.labelMode==='auto'||!label)result.labelMode='auto';else if(input.labelMode==='manual')result.labelMode='manual';
+      var automatic = input.labelMode === 'auto' || !label || isLegacyAutoFloorLabel(input);
+      result.label = automatic ? '' : label;
+      if (automatic) result.labelMode = 'auto';
+      else if (input.labelMode === 'manual') result.labelMode = 'manual';
     } else {
       fail('INVALID_LOCATION', '위치 유형을 확인해 주세요.');
     }
@@ -3879,7 +3886,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       area.style.left = (zone.x * 100) + '%'; area.style.top = (zone.y * 100) + '%';
       area.style.width = (zone.width * 100) + '%'; area.style.height = (zone.height * 100) + '%';
       caption.style.left = (zone.x * 100) + '%'; caption.style.top = (zone.y * 100) + '%'; caption.style.width = (zone.width * 100) + '%';
-      room.append(area, caption); zoneCaptions.push({zone: zone, caption: caption});
+      room.append(area, caption); zoneCaptions.push({zone: zone, area: area, caption: caption});
     });
     if (options.onFloor) room.classList.add('loc-map-pick');
     var rackEntries = new Map(), pinEntries = new Map(), outdoorNodes = new Map(), horizontalLanes = [];
@@ -3967,18 +3974,35 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       if (!room.isConnected || !room.clientWidth || !room.clientHeight) return;
       var bounds = room.getBoundingClientRect(), paddingX = room.clientLeft, paddingY = room.clientTop;
       horizontalLanes.forEach(function (lane) { lane.node.style.setProperty('--loc-lane-depth', Math.max(44, room.clientWidth * lane.width) + 'px'); });
-      var occupied = Array.prototype.map.call(room.querySelectorAll('.loc-floor-pin'), function (pin) { var r = pin.getBoundingClientRect(); return {left: r.left - bounds.left - paddingX - 3, top: r.top - bounds.top - paddingY - 3, right: r.right - bounds.left - paddingX + 3, bottom: r.bottom - bounds.top - paddingY + 3}; });
-      zoneCaptions.forEach(function (entry) {
+      function roomRect(node, margin) {
+        var rect = node.getBoundingClientRect();
+        return {left: rect.left - bounds.left - paddingX - margin, top: rect.top - bounds.top - paddingY - margin,
+          right: rect.right - bounds.left - paddingX + margin, bottom: rect.bottom - bounds.top - paddingY + margin};
+      }
+      function overlaps(candidate, areas) {
+        return areas.some(function (area) { return candidate.left < area.right && candidate.right > area.left && candidate.top < area.bottom && candidate.bottom > area.top; });
+      }
+      var occupied = Array.from(room.querySelectorAll('.loc-rack'), function (rack) { return roomRect(rack, 3); });
+      var pins = Array.from(room.querySelectorAll('.loc-floor-pin'), function (pin) { return roomRect(pin, 3); });
+      var zoneAreas = zoneCaptions.map(function (entry) { return roomRect(entry.area, 0); });
+      zoneCaptions.forEach(function (entry, index) {
         var zone = entry.zone, caption = entry.caption, width = Math.min(room.clientWidth, Math.max(zone.width * room.clientWidth, 44)); caption.style.width = width + 'px';
         var height = caption.getBoundingClientRect().height, x = Math.max(0, Math.min(room.clientWidth - width, zone.x * room.clientWidth));
         var top = zone.y * room.clientHeight, bottom = (zone.y + zone.height) * room.clientHeight;
-        var candidates = [top + 2, bottom - height - 2, top - height - 5, bottom + 5], best = null;
-        candidates.forEach(function (value) {
-          var y = Math.max(0, Math.min(room.clientHeight - height, value)), candidate = {left: x, top: y, right: x + width, bottom: y + height};
-          var overlap = occupied.reduce(function (n, r) { return n + Math.max(0, Math.min(candidate.right, r.right) - Math.max(candidate.left, r.left)) * Math.max(0, Math.min(candidate.bottom, r.bottom) - Math.max(candidate.top, r.top)); }, 0);
-          if (!best || overlap < best.overlap) best = {y: y, overlap: overlap, rect: candidate};
-        });
-        caption.style.left = x + 'px'; caption.style.top = best.y + 'px'; occupied.push(best.rect);
+        function captionRect(y) { return {left: x, top: y, right: x + width, bottom: y + height}; }
+        function free(candidate) { return !overlaps(candidate, occupied) && !overlaps(candidate, pins); }
+        var inside = [captionRect(top + 2), captionRect(Math.max(top + 2, bottom - height - 2))];
+        var bothOnPins = inside.every(function (candidate) { return overlaps(candidate, pins); });
+        var best = inside.find(function (candidate) { return candidate.bottom <= bottom && free(candidate); });
+        if (!best && !bothOnPins) {
+          var otherZones = zoneAreas.filter(function (_, i) { return i !== index; });
+          best = [captionRect(top - height - 5), captionRect(bottom + 5)].find(function (candidate) {
+            return candidate.top >= 0 && candidate.bottom <= room.clientHeight && free(candidate) && !overlaps(candidate, otherZones);
+          });
+        }
+        caption.classList.toggle('loc-floor-zone-caption-fallback', !best);
+        if (!best) best = bothOnPins ? inside[0] : inside.find(function (candidate) { return !overlaps(candidate, occupied); }) || inside[0];
+        caption.style.left = x + 'px'; caption.style.top = best.top + 'px'; occupied.push(best);
       });
       outdoorNodes.forEach(function (entry) {
         var zoneBounds = entry.area.getBoundingClientRect(), captionBounds = entry.caption.getBoundingClientRect();
@@ -6856,7 +6880,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.12.6', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.12.7', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
