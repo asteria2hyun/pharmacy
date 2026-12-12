@@ -314,6 +314,7 @@ button.loc-shelf{cursor:pointer}.loc-shelf-occupied{background:#f5f3ff;border-co
 .la-in-quantity-name,.la-in-quantity-place{overflow-wrap:anywhere}.la-in-quantity-place{margin-bottom:3px}
 .la-in-add-places{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.la-in-add-places>.la-note{flex-basis:100%}
 .la-edit-location{margin:0 0 16px;padding:11px;border:1px solid var(--border,#dce3ec);border-radius:10px;background:var(--surface2,#f5f7fa)}.la-edit-location>.la-current{margin:5px 0 0}.la-edit-location .la-item-tools{padding:7px 0}.la-edit-location>.la-error{margin:6px 0}.la-edit-location>.la-button{margin-top:7px}.la-edit-location button:disabled{opacity:.5;cursor:default}
+.la-legacy-loose-hidden{display:none!important}.la-single-count-edit{grid-template-columns:1fr!important}.la-legacy-loose-notice{flex-basis:100%;color:var(--text2,#536277)}
 
 /* location-release-styles:end */
 </style>
@@ -2894,7 +2895,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
   function quantityText(location, row) {
     var parts = [];
     if (location.boxQty) parts.push((row && row.unitLabel ? row.unitLabel + ' ' : '') + location.boxQty + '개');
-    if (location.unitQty) parts.push('낱개 ' + location.unitQty + '개');
+    if (location.unitQty) parts.push('기존 낱개 ' + location.unitQty + '개');
     return parts.join(' · ') || '0개';
   }
   function label(location, layout) { return core().locationLabel(location, layout); }
@@ -3329,8 +3330,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
     function unallocated() { var used = assigned(); return { boxQty: target.boxQty - used.boxQty, unitQty: target.unitQty - used.unitQty }; }
     function updateRemaining() {
       var rest = unallocated(), text = [];
-      if (target.boxQty > 0) text.push('포장 ' + (rest.boxQty >= 0 ? '남은 ' + rest.boxQty : Math.abs(rest.boxQty) + '개 초과') + (rest.boxQty >= 0 ? '개' : ''));
-      if (target.unitQty > 0) text.push('낱개 ' + (rest.unitQty >= 0 ? '남은 ' + rest.unitQty + '개' : Math.abs(rest.unitQty) + '개 초과'));
+      if (target.boxQty > 0) text.push((row.unitLabel || '수량') + ' ' + (rest.boxQty >= 0 ? '남은 ' + rest.boxQty : Math.abs(rest.boxQty) + '개 초과') + (rest.boxQty >= 0 ? '개' : ''));
+      if (target.unitQty > 0) text.push('기존 낱개 ' + (rest.unitQty >= 0 ? '남은 ' + rest.unitQty + '개' : Math.abs(rest.unitQty) + '개 초과'));
       remaining.textContent = text.join(' · ');
       if (rest.boxQty === 0 && rest.unitQty === 0) remaining.textContent = '전체 수량 배정 완료 · ' + quantityText(target);
       remaining.classList.toggle('loc-notice-danger', rest.boxQty < 0 || rest.unitQty < 0);
@@ -3359,7 +3360,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
           if (kind === 'out' && available && (entry.boxQty > available.boxQty || entry.unitQty > available.unitQty)) shortage.textContent = '이 위치의 재고가 부족합니다. 다른 위치에서 자동으로 빼지 않습니다.';
         }
         if (target.boxQty > 0) inputs.appendChild(field(row.unitLabel || '포장 수량', entry.boxQty, function (value) { entry.boxQty = value; update(); }).wrapper);
-        if (target.unitQty > 0) inputs.appendChild(field('낱개 수량', entry.unitQty, function (value) { entry.unitQty = value; update(); }).wrapper);
+        if (target.unitQty > 0) inputs.appendChild(field('기존 낱개 수량', entry.unitQty, function (value) { entry.unitQty = value; update(); }).wrapper);
         card.append(inputs, shortage); draftArea.appendChild(card); update();
       });
       updateRemaining();
@@ -3410,7 +3411,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       var total = draft.reduce(function (sum, loc) { sum.boxQty += validCount(loc.boxQty) ? loc.boxQty : 0; sum.unitQty += validCount(loc.unitQty) ? loc.unitQty : 0; return sum; }, { boxQty: 0, unitQty: 0 });
       var boxLeft = target.boxQty - total.boxQty, unitLeft = target.unitQty - total.unitQty;
       function remainderText(value, title) { return title + ' ' + (value >= 0 ? '남은 ' + value + '개' : Math.abs(value) + '개 초과'); }
-      remaining.textContent = boxLeft === 0 && unitLeft === 0 ? '수정 후 총재고와 위치별 합계가 같습니다.' : remainderText(boxLeft, '포장') + ' · ' + remainderText(unitLeft, '낱개');
+      remaining.textContent = boxLeft === 0 && unitLeft === 0 ? '수정 후 총재고와 위치별 합계가 같습니다.' : remainderText(boxLeft, row.unitLabel || '수량') + (target.unitQty || original.unitQty ? ' · ' + remainderText(unitLeft, '기존 낱개') : '');
       remaining.classList.toggle('loc-notice-danger', boxLeft < 0 || unitLeft < 0);
       finish.disabled = boxLeft !== 0 || unitLeft !== 0 || draft.some(function (loc) { return !validCount(loc.boxQty) || !validCount(loc.unitQty); });
       return { boxQty: boxLeft, unitQty: unitLeft };
@@ -3423,8 +3424,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
         heading.append(el('strong', '', label(loc, layout)), button('제외', function () { draft.splice(index, 1); render(); }, 'loc-link-btn')); card.appendChild(heading);
         var before = live(state).find(function (item) { return item.id === loc.id; });
         if (before) card.appendChild(el('p', 'loc-muted', '수정 전: ' + quantityText(before)));
-        inputs.append(field(row.unitLabel || '포장 수량', loc.boxQty, function (value) { loc.boxQty = value; updateRemaining(); dialog.error(''); }).wrapper,
-          field('낱개 수량', loc.unitQty, function (value) { loc.unitQty = value; updateRemaining(); dialog.error(''); }).wrapper);
+        inputs.appendChild(field(row.unitLabel || '수량', loc.boxQty, function (value) { loc.boxQty = value; updateRemaining(); dialog.error(''); }).wrapper);
+        if (original.unitQty || target.unitQty || loc.unitQty) inputs.appendChild(field('기존 낱개 수량', loc.unitQty, function (value) { loc.unitQty = value; updateRemaining(); dialog.error(''); }).wrapper);
         card.appendChild(inputs); cards.appendChild(card);
       }); updateRemaining();
     }
@@ -3490,8 +3491,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       content.appendChild(el('h3', 'loc-section-title', selectedMode === 'assign' ? '배정할 수량' : '옮길 수량'));
       var quantityFields = el('div', 'loc-quantity-fields');
       var box = field(row.unitLabel || '포장 수량', moveQuantities.boxQty, function (value) { moveQuantities.boxQty = value; });
-      var unit = field('낱개 수량', moveQuantities.unitQty, function (value) { moveQuantities.unitQty = value; });
-      quantityFields.append(box.wrapper, unit.wrapper); content.appendChild(quantityFields);
+      var unit = field('기존 낱개 수량', moveQuantities.unitQty, function (value) { moveQuantities.unitQty = value; });
+      quantityFields.appendChild(box.wrapper); if (selectedSource.unitQty > 0) quantityFields.appendChild(unit.wrapper); content.appendChild(quantityFields);
       content.appendChild(button('전부', function () { moveQuantities = { boxQty: selectedSource.boxQty, unitQty: selectedSource.unitQty }; box.input.value = moveQuantities.boxQty; unit.input.value = moveQuantities.unitQty; }, 'loc-link-btn'));
       if (selectedMode === 'assign') {
         content.appendChild(notice('다음 단계에서 실제 보관 위치에 나눠 배정할 수 있습니다. 신규 입고로 기록하지 않습니다.', 'muted'));
@@ -3780,7 +3781,8 @@ var LocationApp = (function () {
   function draftKey(mode, item, index) { return mode + ':' + item.id + ':' + index; }
   function count(n) { n = Number(n || 0); if (!Number.isSafeInteger(n) || n < 0) fail('수량은 0 이상의 정수로 입력해 주세요.'); return n; }
   function target(item, index) { return {boxQty: count(item.unitRows[index].qty), unitQty: index === 0 ? count(item.extraUnits) : 0}; }
-  function quantity(t) { var text = []; if (t.boxQty) text.push('포장 ' + t.boxQty + '개'); if (t.unitQty) text.push('낱개 ' + t.unitQty + '개'); return text.join(' · ') || '0개'; }
+  function quantity(t) { var text = []; if (t.boxQty) text.push(t.boxQty + '개'); if (t.unitQty) text.push('기존 낱개 ' + t.unitQty + '개'); return text.join(' · ') || '0개'; }
+  function hasLegacyLoose(row, locations) { return Number(row.stockUnit || 0) > 0 || (locations || []).some(function (loc) { return Number(loc.unitQty || 0) > 0; }); }
   function descriptor(loc) { var d = clone(loc); delete d.boxQty; delete d.unitQty; return d; }
   function signature(row, totals) { return [draftRowKey(row), C.normalizeState(row, layout).revision, totals.boxQty, totals.unitQty].join(':'); }
   function productCacheHash(text) { var hash = 2166136261; for (var i = 0; i < text.length; i++) { hash ^= text.charCodeAt(i); hash = Math.imul(hash, 16777619); } return text.length + ':' + (hash >>> 0).toString(16); }
@@ -4259,19 +4261,19 @@ var LocationApp = (function () {
         var guidance = inboundGuidance(row, state);
         if (guidance) { line.appendChild(node('div', 'la-note la-in-guidance', guidance)); guidanceShown = true; }
       }
-      [['boxQty', '포장'], ['unitQty', '낱개']].forEach(function (pair) {
-        var kind = pair[0], title = pair[1]; if (kind === 'unitQty' && index !== 0) return;
+      [['boxQty', ''], ['unitQty', '기존 낱개']].forEach(function (pair) {
+        var kind = pair[0], title = pair[1]; if (kind === 'unitQty' && (index !== 0 || !hasLegacyLoose(row, state.locations.concat(lines)))) return;
         var quantityLine = node('div', 'la-in-quantity-line la-out-quantity-line'), group = node('div', 'la-in-counter la-out-counter');
         var description = node('div', 'la-in-quantity-description'), heading = node('div', 'la-in-quantity-heading');
-        heading.appendChild(node('strong', 'la-in-quantity-name', kind === 'boxQty' ? packageName : '낱개'));
+        heading.appendChild(node('strong', 'la-in-quantity-name', kind === 'boxQty' ? packageName : '기존 낱개'));
         if (kind === 'boxQty' && lineIndex === 0) {
           var editUnitButton = button('변경', function () { return editUnitSafe('in', item.id, index); }, 'la-in-unit-edit la-out-unit-edit');
-          editUnitButton.setAttribute('aria-label', packageName + ' 포장 단위 변경');
+          editUnitButton.setAttribute('aria-label', packageName + ' 단위 변경');
           heading.appendChild(editUnitButton);
         }
         description.append(heading, node('span', 'la-note', '재고 ' + (existing ? existing[kind] || 0 : 0) + '개'));
         var input = node('input', 'qs-val'), id = 'la-in-' + item.id + '-' + index + '-' + lineIndex + '-' + kind;
-        var lastSuccessful = count(entry[kind]), spoken = packageName + ' ' + placeLabel + ' ' + title;
+        var lastSuccessful = count(entry[kind]), spoken = packageName + ' ' + placeLabel + (title ? ' ' + title : '');
         function update(value) {
           try { lastSuccessful = setInboundLocation(item, index, location ? location.id : null, kind, value); input.value = lastSuccessful; }
           catch (error) { input.value = lastSuccessful; toast(error); }
@@ -4285,6 +4287,7 @@ var LocationApp = (function () {
       });
       container.appendChild(line);
     });
+    if (index !== 0 && hasLegacyLoose(row, state.locations)) container.appendChild(node('div', 'la-note la-legacy-loose-notice', '기존 낱개 재고 ' + row.stockUnit + '개가 별도로 남아 있습니다. 보관 위치와 품목 수정에서 확인할 수 있습니다.'));
   }
   function locationViewHeading(mode, item, index, row, label) {
     var heading = node('div', 'la-out-location-heading');
@@ -4303,7 +4306,7 @@ var LocationApp = (function () {
       var minus = button('−', function () { return setOutgoingLocation(item.id, index, loc.id, kind, Math.max(0, current - 1)); }, 'qs-btn');
       var plus = button('+', function () { return setOutgoingLocation(item.id, index, loc.id, kind, current + 1); }, 'qs-btn');
       input.id = id; input.type = 'number'; input.min = 0; input.step = 1; input.inputMode = 'numeric'; input.value = current;
-      var spoken = row.unitLabel + ' ' + C.locationLabel(loc, layout) + ' ' + title;
+      var spoken = row.unitLabel + ' ' + C.locationLabel(loc, layout) + (title ? ' ' + title : '');
       input.setAttribute('aria-label', spoken + ' 출고 수량'); minus.setAttribute('aria-label', spoken + ' 1개 줄이기'); plus.setAttribute('aria-label', spoken + ' 1개 늘리기');
       minus.id = id + '-minus'; plus.id = id + '-plus';
       input.addEventListener('change', function () { try { setOutgoingLocation(item.id, index, loc.id, kind, input.value); } catch (error) { input.value = current; toast(error); } });
@@ -4313,11 +4316,11 @@ var LocationApp = (function () {
       var line = node('div', 'la-out-location-row');
       var heading = locationViewHeading('out', item, index, row, C.locationLabel(loc, layout));
       var editUnitButton = button('변경', function () { return editUnitSafe('out', item.id, index); }, 'la-out-unit-edit');
-      editUnitButton.setAttribute('aria-label', row.unitLabel + ' 포장 단위 변경'); heading.appendChild(editUnitButton);
+      editUnitButton.setAttribute('aria-label', row.unitLabel + ' 단위 변경'); heading.appendChild(editUnitButton);
       line.appendChild(heading);
-      [['boxQty', '포장'], ['unitQty', '낱개']].forEach(function (pair) {
+      [['boxQty', ''], ['unitQty', '기존 낱개']].forEach(function (pair) {
         if (pair[0] === 'unitQty' && index !== 0 || !loc[pair[0]]) return;
-        var q = node('div', 'la-out-quantity-line'); q.appendChild(node('span', 'la-note', pair[1] + ' 재고 ' + loc[pair[0]] + '개'));
+        var q = node('div', 'la-out-quantity-line'); q.appendChild(node('span', 'la-note', (pair[1] ? pair[1] + ' ' : '') + '재고 ' + loc[pair[0]] + '개'));
         counter(q, loc, locIndex, pair[0], pair[1]); line.appendChild(q);
       });
       container.appendChild(line);
@@ -4332,6 +4335,7 @@ var LocationApp = (function () {
       }
     }
     if (sum.boxQty !== totals.boxQty || sum.unitQty !== totals.unitQty) container.appendChild(node('div', 'la-error', '입력 수량 ' + quantity(totals) + ' · 위치 지정 ' + quantity(sum) + '. 꺼낸 위치의 수량을 입력해 주세요.'));
+    if (index !== 0 && hasLegacyLoose(row, state.locations)) container.appendChild(node('div', 'la-note la-legacy-loose-notice', '기존 낱개 재고 ' + row.stockUnit + '개가 별도로 남아 있습니다. 보관 위치와 품목 수정에서 확인할 수 있습니다.'));
   }
   function inboundAddOptions(item) {
     var panel = document.getElementById('uap-' + item.id);
@@ -4341,7 +4345,7 @@ var LocationApp = (function () {
       var label = item.unitRows.length === 1 ? '같은 단위' : unit.unitLabel || '묶음';
       choices.appendChild(button(label + ' · 위치 추가', function () { return pickInboundLocation(item, index); }));
     });
-    choices.appendChild(node('div', 'la-note', '새 포장 단위가 필요하면 아래에 입력하세요.'));
+    choices.appendChild(node('div', 'la-note', '다른 포장이나 낱개는 아래에서 새 단위로 추가하세요.'));
     panel.insertBefore(choices, panel.firstChild);
   }
   function hideOriginalQuantity(element) {
@@ -4429,6 +4433,7 @@ var LocationApp = (function () {
     if (q) rows = rows.filter(function (p) { return p.name && p.name.toLowerCase().includes(q) || String(p.barcode || '').includes(q); });
     document.querySelectorAll('#prod-list .prod-item').forEach(function (element, index) {
       var row = rows[index]; if (!row) return; var tools = node('div', 'la-product-tools');
+      var stock = element.querySelector('.prod-stock'); if (stock && Number(row.stockUnit || 0) > 0) stock.textContent = row.stockBox + ' · 기존 낱개 ' + row.stockUnit;
       element.querySelectorAll('.la-product-tools').forEach(function (old) { old.remove(); });
       var card = button('', function () { return view(allSheetProducts.filter(function (p) { return p.name === row.name && sheet(p) === sheet(row); })); }, 'la-current la-location-card');
       card.setAttribute('aria-label', row.name + ' ' + row.unitLabel + ' 보관 위치 보기'); card.appendChild(node('div', 'la-current-title', '보관 위치'));
@@ -4463,7 +4468,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.07.1', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.12', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
@@ -4473,7 +4478,7 @@ var LocationApp = (function () {
       settings.appendChild(info);
     }
   }
-  function historyDetails(record) { return (record.locationChanges || []).map(function (loc) { var parts = []; if (loc.boxQty) parts.push('포장 ' + (loc.boxQty > 0 ? '+' : '') + loc.boxQty); if (loc.unitQty) parts.push('낱개 ' + (loc.unitQty > 0 ? '+' : '') + loc.unitQty); return (loc.displayName || C.locationLabel(loc, layout)) + ' · ' + parts.join(' / '); }).join(' · '); }
+  function historyDetails(record) { return (record.locationChanges || []).map(function (loc) { var parts = []; if (loc.boxQty) parts.push((loc.unitLabel || record.unitLabel || '수량') + ' ' + (loc.boxQty > 0 ? '+' : '') + loc.boxQty); if (loc.unitQty) parts.push('기존 낱개 ' + (loc.unitQty > 0 ? '+' : '') + loc.unitQty); return (loc.displayName || C.locationLabel(loc, layout)) + ' · ' + parts.join(' / '); }).join(' · '); }
   function decorateHistory() {
     if (!enabled) return;
     document.querySelectorAll('#hist-list .hist-item').forEach(function (element) { var cancel = element.querySelector('.hist-cancel-btn'), match = cancel && String(cancel.getAttribute('onclick')).match(/cancelHistory\((\d+)\)/), record = match && histLog[Number(match[1])]; if (!record) return; var details = node('div', 'la-history-detail', record.locationManaged ? historyDetails(record) : ''); var body = element.querySelector('.hi-body'); if (body) body.appendChild(details); if (record.canceled) details.appendChild(node('strong', '', ' · 취소됨')); if (record.isCancellation || record.undoOf) details.appendChild(node('strong', '', ' · 거래 취소 기록')); if (record.canceled || record.canUndo === false) cancel.remove(); });
@@ -4552,6 +4557,15 @@ var LocationApp = (function () {
   }
   function renderEditLocation(modal, row) {
     var context = modal._laEditContext, section = context.section;
+    var boxInput = modal.querySelector('#edit-stockbox'), looseInput = modal.querySelector('#edit-stockunit');
+    if (boxInput && looseInput) {
+      var showLoose = hasLegacyLoose(row) || Number(looseInput.value || 0) > 0;
+      looseInput.parentElement.classList.toggle('la-legacy-loose-hidden', !showLoose);
+      boxInput.parentElement.parentElement.classList.toggle('la-single-count-edit', !showLoose);
+      var boxLabel = boxInput.parentElement.querySelector('div'), looseLabel = looseInput.parentElement.querySelector('div');
+      if (boxLabel) boxLabel.textContent = (row.unitLabel || '단위') + ' 수량';
+      if (looseLabel) looseLabel.textContent = '기존 낱개 수량';
+    }
     section.replaceChildren(); section.appendChild(node('div', 'la-current-title', '보관 위치 · ' + (row.unitLabel || '묶음')));
     var state;
     try { state = C.normalizeStateForView(row, layout); }
