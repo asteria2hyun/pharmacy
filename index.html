@@ -246,6 +246,14 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);min-height:1
 .loc-layout-map-head>.loc-notice{flex:1;margin:0;min-width:0;padding:6px 8px}
 .loc-layout-map-head>.loc-edit-layout{flex:none;white-space:nowrap}
 .loc-inbound-assignment-footer{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.6fr) minmax(0,1.2fr)}
+.loc-inbound-assignment.loc-assignment-editing{height:min(760px,94dvh)}
+.loc-inbound-assignment.loc-assignment-editing .loc-modal-body{overflow-anchor:none}
+.loc-assignment-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:42px;margin:0 0 8px}
+.loc-assignment-heading .loc-section-title{margin:0}
+.loc-assignment-heading .loc-edit-layout{flex:none;white-space:nowrap}
+.loc-inbound-assignment.loc-assignment-editing .la-in-assignment-list{margin-top:10px}
+.loc-hydrant-clearance{position:absolute;inset:0;width:100%;height:100%;z-index:0;overflow:hidden;pointer-events:none}
+@media(max-width:390px){.loc-map .loc-room-label{display:none}.loc-map-surround{--loc-side-lane-min:36px}.loc-outdoor-lane-left .loc-outdoor-tag,.loc-outdoor-lane-right .loc-outdoor-tag{font-size:7px;padding-inline:1px}}
 .loc-assignment-editing-footer{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .loc-inbound-assignment-footer>.loc-btn{display:grid;place-items:center;height:48px;min-height:48px;min-width:0;padding:0 6px;text-align:center;word-break:keep-all;white-space:nowrap}
 @media(max-width:420px){.loc-inbound-assignment-footer>.loc-btn{font-size:12px;padding-inline:2px}}
@@ -322,7 +330,7 @@ button.loc-shelf{cursor:pointer}.loc-shelf-occupied{background:#f5f3ff;border-co
 .loc-outdoor-lane-bottom{grid-area:bottom}
 .loc-outdoor-lane-top,.loc-outdoor-lane-bottom{height:var(--loc-lane-depth,44px)}
 .loc-outdoor-zone{position:relative;min-width:0;min-height:0;flex:1;box-sizing:border-box;border:2px dashed #c2410c;border-radius:7px;background:repeating-linear-gradient(135deg,#fff7ed 0 6px,#ffedd5 6px 11px);color:#9a3412}
-.loc-outdoor-lane-left>.loc-outdoor-zone,.loc-outdoor-lane-right>.loc-outdoor-zone{width:max(44px,var(--loc-zone-depth));min-height:44px}
+.loc-outdoor-lane-left>.loc-outdoor-zone,.loc-outdoor-lane-right>.loc-outdoor-zone{width:max(var(--loc-side-lane-min,44px),var(--loc-zone-depth));min-height:44px}
 .loc-outdoor-lane-left>.loc-outdoor-zone{margin-inline-start:auto}
 .loc-outdoor-lane-right>.loc-outdoor-zone{margin-inline-end:auto}
 .loc-outdoor-lane-top>.loc-outdoor-zone,.loc-outdoor-lane-bottom>.loc-outdoor-zone{height:max(44px,var(--loc-zone-depth));min-width:44px}
@@ -3507,6 +3515,7 @@ var LocationCore = (function () {
     viewLabel: viewLabel,
     nearestRackLabel: nearestRackLabel,
     floorDisplayLabel: floorDisplayLabel,
+    HYDRANT_CLEARANCE: HYDRANT_CLEARANCE,
     floorPlacementIssue: floorPlacementIssue,
     layoutWarnings: layoutWarnings,
     layoutBlockers: layoutBlockers,
@@ -3697,7 +3706,23 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
     return { wrapper: wrapper, input: input };
   }
   function notice(text, tone) { return el('div', 'loc-notice' + (tone ? ' loc-notice-' + tone : ''), text); }
-  function temporaryNote(layout) { return layout.temporary ? notice('임시 도면 · 운영 전에 실제 렉 번호와 배치에 맞춰 주세요.', 'muted') : null; }
+  function layoutNote(layout, sync) {
+    var status = sync && sync.status();
+    if (status) {
+      var checking = notice(status === 'checking' ? '최신 도면 확인 중…' : '최신 도면을 확인하지 못했습니다.', 'muted');
+      checking.setAttribute('role', 'status');
+      return checking;
+    }
+    return layout.temporary ? notice('임시 도면 · 운영 전에 실제 렉 번호와 배치에 맞춰 주세요.', 'muted') : null;
+  }
+  function watchLayout(dialog, sync, update) {
+    if (!sync) return;
+    var unsubscribe = sync.subscribe(function (next) {
+      if (!dialog.panel.isConnected) return;
+      try { update(next); return true; } catch (error) { dialog.error(errorText(error)); }
+    });
+    dialog.promise.then(unsubscribe);
+  }
   var layoutChangedMessage = '도면이 바뀌어 위치를 다시 골라 주세요';
   function locationAvailable(location, layout) {
     try {
@@ -3705,13 +3730,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       return location.type !== 'floor' || !floorPlacementIssue(location.x, location.y, layout);
     } catch (_) { return false; }
   }
-  function appendLayoutHeader(host, dialog, layout, edit, update) {
-    var temporary = layout && temporaryNote(layout);
-    if (!temporary && typeof edit !== 'function') return;
-    var header = el('div', 'loc-layout-map-head');
-    if (temporary) header.appendChild(temporary);
-    if (typeof edit === 'function') {
-      var launch = button('도면 수정', async function () {
+  function layoutEditButton(host, dialog, edit, update) {
+    if (typeof edit !== 'function') return null;
+    var launch = button('도면 수정', async function () {
         if (launch.disabled) return;
         launch.disabled = true;
         try {
@@ -3728,8 +3749,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
           }
         }
       }, 'loc-btn loc-btn-secondary loc-edit-layout');
-      header.appendChild(launch);
-    }
+    return launch;
+  }
+  function appendLayoutHeader(host, dialog, layout, edit, update, sync) {
+    var status = layout && layoutNote(layout, sync);
+    var launch = layoutEditButton(host, dialog, edit, update);
+    if (!status && !launch) return;
+    var header = el('div', 'loc-layout-map-head');
+    if (status) header.appendChild(status);
+    if (launch) header.appendChild(launch);
     host.appendChild(header);
   }
   function modal(title, subtitle) {
@@ -3858,6 +3886,28 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
     var text = el('span', 'loc-map-fixture-name', fixture.name); node.append(marker, text); node.title = fixture.name;
     return node;
   }
+  function mapHydrantClearance(fixtures) {
+    var hydrants = fixtures.filter(function (fixture) { return fixture.type === 'hydrant'; });
+    if (!hydrants.length) return null;
+    var ns = 'http://www.w3.org/2000/svg', patternId = 'loc-hydrant-pattern-' + (++sequence);
+    function svg(name, attrs) {
+      var node = document.createElementNS(ns, name);
+      Object.keys(attrs).forEach(function (key) { node.setAttribute(key, attrs[key]); });
+      return node;
+    }
+    var drawing = svg('svg', {class: 'loc-hydrant-clearance', viewBox: '0 0 1000 1000', preserveAspectRatio: 'none', 'aria-hidden': 'true'});
+    var defs = svg('defs', {});
+    var pattern = svg('pattern', {id: patternId, width: 22, height: 22, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)'});
+    pattern.appendChild(svg('rect', {width: 6, height: 22, fill: '#dc2626', 'fill-opacity': .23}));
+    defs.appendChild(pattern); drawing.appendChild(defs);
+    var r = core().HYDRANT_CLEARANCE * 1000;
+    hydrants.forEach(function (fixture) {
+      drawing.appendChild(svg('rect', {x: fixture.x * 1000 - r, y: fixture.y * 1000 - r,
+        width: fixture.w * 1000 + 2 * r, height: fixture.h * 1000 + 2 * r,
+        rx: r, fill: 'url(#' + patternId + ')'}));
+    });
+    return drawing;
+  }
   function mapEntrance(entrance) {
     var node = el('div', 'loc-map-entrance loc-map-entrance-' + entrance.wall);
     node.setAttribute('data-entrance-id', entrance.id); node.setAttribute('role', 'img'); node.setAttribute('aria-label', '출입문');
@@ -3888,6 +3938,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       caption.style.left = (zone.x * 100) + '%'; caption.style.top = (zone.y * 100) + '%'; caption.style.width = (zone.width * 100) + '%';
       room.append(area, caption); zoneCaptions.push({zone: zone, area: area, caption: caption});
     });
+    var clearance = mapHydrantClearance(fixtures);
+    if (clearance) room.appendChild(clearance);
     if (options.onFloor) room.classList.add('loc-map-pick');
     var rackEntries = new Map(), pinEntries = new Map(), outdoorNodes = new Map(), horizontalLanes = [];
     entries.forEach(function (entry) {
@@ -3924,7 +3976,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
         var lane = el('div', 'loc-outdoor-lane loc-outdoor-lane-' + wall), horizontal = wall === 'top' || wall === 'bottom';
         var width = Math.max.apply(null, zones.map(function (zone) { return zone.width; }));
         if (horizontal) horizontalLanes.push({node: lane, width: width});
-        else surround.style.setProperty('--loc-map-' + wall, 'minmax(44px, ' + width + 'fr)');
+        else surround.style.setProperty('--loc-map-' + wall, 'minmax(var(--loc-side-lane-min,44px), ' + width + 'fr)');
         zones.forEach(function (zone) {
           var area = el('div', 'loc-outdoor-zone'), selectable = typeof options.onOutdoor === 'function' && (!options.outdoorZoneId || options.outdoorZoneId === zone.id);
           area.setAttribute('data-outdoor-zone-id', zone.id); area.title = zone.description || zone.name;
@@ -4107,7 +4159,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
     var arrival = options.inboundAssignment;
     var original = clone(arrival.entries), existing = clone(options.existingLocations || []);
     var editing = false, editRecord = null, draft = [], automatic = arrival.automatic, changed = false;
-    var selectedId = null, originalLocationRemoved = false;
+    var selectedId = null, originalLocationRemoved = false, shelfRackId = null;
+    var choicesHost = null, choicesLayout = null;
     var instruction = '렉은 번호와 선반 단을 선택하세요. 바닥과 창고 밖은 놓을 지점을 한 번 누르세요.';
     var dialog = modal('입고 위치 배정', arrival.label + ' · ' + arrival.total + '개');
     dialog.panel.classList.add('loc-inbound-assignment');
@@ -4142,6 +4195,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       if (!editing) return false;
       endEditHistory();
       editing = false;
+      shelfRackId = null;
       dialog.error(originalLocationRemoved ? layoutChangedMessage : '');
       render();
       startEdit.focus({preventScroll: true});
@@ -4162,7 +4216,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
     function renderSummary() {
       summary.replaceChildren();
       if (!editing) {
-        summary.appendChild(el('h3', 'loc-section-title', '현재 배정 위치'));
         if (!original.length) summary.appendChild(notice(arrival.missingLastSpot
           ? '지난 자리가 현재 도면에 없어 위치 미등록으로 입고합니다.' : '위치 미등록', 'muted'));
         original.forEach(function (entry) {
@@ -4187,6 +4240,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
           dialog.error('');
           update();
         }, {min: 0, max: arrival.total});
+        input.input.setAttribute('data-location-id', entry.location.id);
         summary.appendChild(input.wrapper);
       });
       if (arrival.total) summary.appendChild(balance);
@@ -4208,6 +4262,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       }
       dialog.error('');
       selectedId = location.id;
+      shelfRackId = null;
       changed = true;
       render();
       apply.focus({preventScroll: true});
@@ -4223,8 +4278,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
         if (!draft.some(function (entry) { return entry.location.id === selectedId; })) selectedId = null;
         changed = true;
       }
+      var lostRack = shelfRackId && !layout.racks.some(function (rack) { return rack.id === shelfRackId && !rack.archived; });
+      if (lostRack) shelfRackId = null;
       render();
-      if (originalLocationRemoved || draft.length !== draftCount) dialog.error(layoutChangedMessage);
+      if (originalLocationRemoved || draft.length !== draftCount || lostRack) dialog.error(layoutChangedMessage);
     }
     function mapEntries() {
       var markers = new Map();
@@ -4246,26 +4303,51 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       if (issue) dialog.error(issue); else choose(floorDescriptor(x, y));
     }
     function locationChoices() {
-      var host = el('div', 'loc-assignment-instructions');
-      host.appendChild(notice(instruction, 'muted'));
-      var history = inboundGuidance(dialog, options, layout, choose);
-      if (history) host.appendChild(history);
-      return host;
+      if (!choicesHost || choicesLayout !== layout) {
+        choicesLayout = layout;
+        choicesHost = el('div', 'loc-assignment-instructions');
+        choicesHost.appendChild(notice(instruction, 'muted'));
+        var history = inboundGuidance(dialog, options, layout, choose);
+        if (history) choicesHost.appendChild(history);
+      }
+      return choicesHost;
+    }
+    function showShelf(rack, matches, focus) {
+      shelfRackId = rack.id;
+      choicesHost = null;
+      dialog.body.replaceChildren(button('← 창고 도면', function () { shelfRackId = null; render(); }, 'loc-link-btn'), summary);
+      shelfPanel(dialog.body, rack, matches, function (level) { choose(rackDescriptor(rack, level)); });
+      var shelf = dialog.body.querySelector('button.loc-shelf');
+      if (shelf && focus) shelf.focus({preventScroll: true});
     }
     function render() {
+      var scrollTop = dialog.body.scrollTop;
+      var focusedLocation = summary.contains(document.activeElement) && document.activeElement.getAttribute('data-location-id');
+      dialog.panel.classList.toggle('loc-assignment-editing', editing);
       dialog.body.replaceChildren();
       dialog.footer.classList.toggle('loc-assignment-editing-footer', editing);
       dialog.footer.replaceChildren();
       if (editing) dialog.footer.append(cancelEdit, apply);
       else dialog.footer.append(readClose, unassigned, startEdit);
       renderSummary();
-      dialog.body.appendChild(summary);
+      var entries = mapEntries();
+      var rack = shelfRackId && layout.racks.find(function (item) { return item.id === shelfRackId && !item.archived; });
+      if (rack) {
+        showShelf(rack, entries.filter(function (entry) { return entry.location.rackId === rack.id; }), false);
+        return;
+      }
+      var heading = el('div', 'loc-assignment-heading');
+      heading.appendChild(el('h3', 'loc-section-title', '현재 배정 위치'));
+      var edit = layoutEditButton(heading, dialog, options.onEditLayout, updateLayout);
+      if (edit) heading.appendChild(edit);
+      dialog.body.appendChild(heading);
       if (editing) dialog.body.appendChild(locationChoices());
-      appendLayoutHeader(dialog.body, dialog, layout, options.onEditLayout, updateLayout);
+      else dialog.body.appendChild(summary);
+      appendLayoutHeader(dialog.body, dialog, layout, null, null, options.layoutSync);
       var host = el('div', editing ? 'loc-assignment-map' : 'loc-assignment-map loc-assignment-locked');
       if (!editing) host.setAttribute('aria-disabled', 'true');
       dialog.body.appendChild(host);
-      map(host, {layout: layout, entries: mapEntries(), readOnly: !editing, locked: !editing,
+      map(host, {layout: layout, entries: entries, readOnly: !editing, locked: !editing,
         onFloor: editing ? chooseFloor : null,
         onOutdoor: editing ? function (zone, x, y) { choose(outdoorDescriptor(zone.id, x, y)); } : null,
         onPin: editing ? function (loc) {
@@ -4273,14 +4355,20 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
           if (issue) dialog.error(issue); else choose(descriptor(loc));
         } : null,
         onRack: editing ? function (rack, matches) {
-          dialog.body.replaceChildren(button('← 창고 도면', render, 'loc-link-btn'), summary);
-          shelfPanel(dialog.body, rack, matches, function (level) { choose(rackDescriptor(rack, level)); });
-          var shelf = dialog.body.querySelector('button.loc-shelf');
-          if (shelf) shelf.focus({preventScroll: true});
+          showShelf(rack, matches, true);
         } : null});
-      if (editing) host.appendChild(button('바닥 중앙 선택', function () { chooseFloor(0.5, 0.5); }, 'loc-btn loc-btn-secondary loc-keyboard-floor'));
+      if (editing) {
+        dialog.body.appendChild(summary);
+        dialog.body.appendChild(button('바닥 중앙 선택', function () { chooseFloor(0.5, 0.5); }, 'loc-btn loc-btn-secondary loc-keyboard-floor'));
+      }
+      dialog.body.scrollTop = scrollTop;
+      if (focusedLocation) {
+        var input = Array.from(summary.querySelectorAll('input')).find(function (field) { return field.getAttribute('data-location-id') === focusedLocation; });
+        if (input) input.focus({preventScroll: true});
+      }
     }
     render();
+    watchLayout(dialog, options.layoutSync, updateLayout);
     return dialog.promise;
   }
 
@@ -4301,16 +4389,29 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       if (issue) { dialog.error(issue); return; }
       choose(floorDescriptor(x, y));
     }
+    var shelfRackId = null;
     function updateLayout(next) {
       layout = next;
+      var count = existing.length;
       existing = existing.filter(function (loc) { return locationAvailable(loc, layout); });
       if (!fixedPin) guidance = inboundGuidance(dialog, options, layout, choose);
+      var rack = shelfRackId && layout.racks.find(function (item) { return item.id === shelfRackId && !item.archived; });
+      if (rack) { showShelf(rack, existing.filter(function (loc) { return loc.rackId === rack.id; }).map(function (loc) { return {location: loc}; })); return; }
+      var lostRack = !!shelfRackId;
       showMap();
+      if (lostRack || fixedPin && existing.length !== count) dialog.error(layoutChangedMessage);
+    }
+    function showShelf(rack, matches) {
+      shelfRackId = rack.id;
+      dialog.body.replaceChildren(button('← 창고 도면', showMap, 'loc-link-btn'));
+      if (guidance) dialog.body.appendChild(guidance);
+      shelfPanel(dialog.body, rack, matches, function (level) { choose(rackDescriptor(rack, level)); });
     }
     function showMap() {
+      shelfRackId = null;
       dialog.body.replaceChildren(); dialog.error('');
       if (guidance) dialog.body.appendChild(guidance);
-      appendLayoutHeader(dialog.body, dialog, layout, options.onEditLayout, updateLayout);
+      appendLayoutHeader(dialog.body, dialog, layout, options.onEditLayout, updateLayout, options.layoutSync);
       var entries = existing.filter(function (loc) { return loc.type !== 'unassigned'; }).map(function (loc) { return {location: loc}; });
       map(dialog.body, {layout: layout, entries: entries, ignorePins: fixedPin, outdoorZoneId: options.outdoorZoneId,
         onFloor: chooseFloor,
@@ -4322,14 +4423,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
         },
         onRack: function (rack, matches) {
           if (fixedPin) { dialog.error('선택한 바깥 구역에서 새 핀 위치를 누르세요. 핀은 렉 밖의 빈 공간에 찍어 주세요.'); return; }
-          dialog.body.replaceChildren(); dialog.body.appendChild(button('← 창고 도면', showMap, 'loc-link-btn'));
-          if (guidance) dialog.body.appendChild(guidance);
-          shelfPanel(dialog.body, rack, matches, function (level) { choose(rackDescriptor(rack, level)); });
+          showShelf(rack, matches);
         }
       });
       if (!outdoorOnly) dialog.body.appendChild(button('바닥 중앙 선택', function () { chooseFloor(0.5, 0.5); }, 'loc-btn loc-btn-secondary loc-keyboard-floor'));
     }
-    showMap(); return dialog.promise;
+    showMap(); watchLayout(dialog, options.layoutSync, updateLayout); return dialog.promise;
   }
   async function view(options) {
     options = options || {};
@@ -4425,7 +4524,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
         mapHost.replaceChildren();
         appendLayoutHeader(mapHost, dialog, showMap ? layout : null, options.onEditLayout, function (next) {
           updateViewLayout(next); expandedMap = true; dialog.error(''); render();
-        });
+        }, options.layoutSync);
         if (!showMap) return;
         map(mapHost, {layout: layout, entries: entries, readOnly: true, pinNumbers: pinNumbers,
           selectedRackId: selectedRackId, selectedPinId: selectedPinId,
@@ -4519,6 +4618,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       if (!rows.length) dialog.body.appendChild(notice('표시할 위치 정보가 없습니다.', 'muted'));
     }
     render();
+    watchLayout(dialog, options.layoutSync, function (next) {
+      var selection = selectedRackId || selectedPinId || selectedLocationId;
+      updateViewLayout(next);
+      render();
+      if (selection && !selectedRackId && !selectedPinId && !selectedLocationId) dialog.error(layoutChangedMessage);
+    });
     dialog.footer.appendChild(button('닫기', function () { dialog.close(null); }, 'loc-btn loc-btn-primary'));
     if (options.initialAssignRowId && typeof options.onManage === 'function') {
       var rowIndex = rows.findIndex(function (row) { return row.rowId === options.initialAssignRowId; });
@@ -4628,10 +4733,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
         chips.appendChild(chip);
       }); existingArea.appendChild(chips);
     }
-    var editAllocationLayout = typeof options.onEditLayout === 'function' ? async function () {
-      var result = await options.onEditLayout();
-      if (!dialog.panel.isConnected || !result || !result.layout) return result;
-      layout = resolveLayout(result.layout);
+    function updateAllocationLayout(next) {
+      layout = next;
       state = core().normalizeStateForView(Object.assign({}, row, {locationState: state}), layout);
       locations = live(state).filter(function (loc) { return !loc.orphan; });
       candidates = locations.filter(function (loc) { return eligible(loc) && (kind === 'out' || locationAvailable(loc, layout)); });
@@ -4639,14 +4742,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       draft = draft.filter(function (entry) { return kind === 'out' || locationAvailable(entry.location, layout); });
       renderCandidates(); renderDrafts();
       if (previousLength !== draft.length) dialog.error(layoutChangedMessage);
+    }
+    watchLayout(dialog, options.layoutSync, updateAllocationLayout);
+    var editAllocationLayout = typeof options.onEditLayout === 'function' ? async function () {
+      var result = await options.onEditLayout();
+      if (!options.layoutSync && dialog.panel.isConnected && result && result.layout) updateAllocationLayout(resolveLayout(result.layout));
       return result;
     } : null;
     function pickInboundLocation(existing) {
-      return pickLocation({ layout: layout, onEditLayout: editAllocationLayout, existingLocations: existing, guidanceMessage: options.guidanceMessage, previousLocationsPromise: options.previousLocationsPromise });
+      return pickLocation({ layout: layout, layoutSync: options.layoutSync, onEditLayout: editAllocationLayout, existingLocations: existing, guidanceMessage: options.guidanceMessage, previousLocationsPromise: options.previousLocationsPromise });
     }
     if (kind === 'in') tools.appendChild(button('다른 곳에 놓기', async function () { var chosen = await pickInboundLocation(candidates); if (chosen && dialog.panel.isConnected) addDraft(chosen); }, 'loc-btn loc-btn-secondary'));
     tools.appendChild(button(kind === 'in' ? '나눠 놓기' : '나눠 꺼냄', function () { dialog.error('각 위치의 수량을 입력하고, 남은 수량을 다음 위치에 배정해 주세요.'); var input = draftArea.querySelector('input'); if (input) { input.focus(); input.select(); } }, 'loc-btn loc-btn-secondary'));
-    tools.appendChild(button('도면 보기', function () { view({ layout: layout, onEditLayout: editAllocationLayout, rows: [Object.assign({}, row, { locationState: state })] }); }, 'loc-link-btn'));
+    tools.appendChild(button('도면 보기', function () { view({ layout: layout, layoutSync: options.layoutSync, onEditLayout: editAllocationLayout, rows: [Object.assign({}, row, { locationState: state })] }); }, 'loc-link-btn'));
     renderCandidates(); renderDrafts();
     if (kind === 'in' && !draft.length && !candidates.length) {
       var firstLocation = await pickInboundLocation([]);
@@ -4804,15 +4912,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       locations = live(state);
       if (selectedSource) selectedSource = locations.find(function (loc) { return loc.id === selectedSource.id; });
       var invalidTarget = target && !locationAvailable(target, layout);
-      var invalidSplit = splitTargets && splitTargets.some(function (entry) { return !locationAvailable(entry.location, layout); });
+      var previousSplitCount = splitTargets ? splitTargets.length : 0;
       if (invalidTarget) target = null;
-      if (invalidSplit) splitTargets = null;
+      if (splitTargets) splitTargets = splitTargets.filter(function (entry) { return locationAvailable(entry.location, layout); });
+      var invalidSplit = splitTargets && splitTargets.length !== previousSplitCount;
+      if (splitTargets && !splitTargets.length) splitTargets = null;
       render();
       if (invalidTarget || invalidSplit) dialog.error(layoutChangedMessage);
     }
     var editNestedLayout = typeof options.onEditLayout === 'function' ? async function () {
       var result = await options.onEditLayout();
-      if (result && result.layout && dialog.panel.isConnected) updateMoveLayout(resolveLayout(result.layout));
+      if (!options.layoutSync && result && result.layout && dialog.panel.isConnected) updateMoveLayout(resolveLayout(result.layout));
       return result;
     } : null;
     function quantityKinds() { return ['boxQty', 'unitQty'].filter(function (kind) { return selectedSource && selectedSource[kind] > 0; }); }
@@ -4863,11 +4973,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
     }
     async function chooseDestination() {
       if (choosing) return; choosing = true;
-      try { var chosen = await pickLocation({layout: layout, onEditLayout: editNestedLayout, existingLocations: locations.filter(function (loc) { return loc.id !== selectedSource.id && loc.type !== 'unassigned' && !loc.orphan; })}); if (chosen) { target = chosen; splitTargets = null; updateMovement(); } } finally { choosing = false; }
+      try { var chosen = await pickLocation({layout: layout, layoutSync: options.layoutSync, onEditLayout: editNestedLayout, existingLocations: locations.filter(function (loc) { return loc.id !== selectedSource.id && loc.type !== 'unassigned' && !loc.orphan; })}); if (chosen) { target = chosen; splitTargets = null; updateMovement(); } } finally { choosing = false; }
     }
     async function chooseSplit() {
       if (choosing || !quantitiesReady()) { dialog.error('배정할 전체 또는 일부 수량을 먼저 선택해 주세요.'); return; } choosing = true;
-      try { var allocated = await allocate({title: '위치 배정', layout: layout, onEditLayout: editNestedLayout, row: row, state: state, kind: 'in', boxQty: moveQuantities.boxQty, unitQty: moveQuantities.unitQty, initialAllocations: destinations()}); if (allocated) { target = null; splitTargets = clone(allocated.allocations); updateMovement(); } } finally { choosing = false; }
+      try { var allocated = await allocate({title: '위치 배정', layout: layout, layoutSync: options.layoutSync, onEditLayout: editNestedLayout, row: row, state: state, kind: 'in', boxQty: moveQuantities.boxQty, unitQty: moveQuantities.unitQty, initialAllocations: destinations()}); if (allocated) { target = null; splitTargets = clone(allocated.allocations); updateMovement(); } } finally { choosing = false; }
     }
     function render() {
       save.textContent = selectedMode === 'edit' ? '수정 적용' : selectedMode === 'assign' ? '배정 적용' : '이동 적용'; Object.keys(modeButtons).forEach(function (mode) { modeButtons[mode].classList.toggle('loc-tab-active', mode === selectedMode); });
@@ -4887,7 +4997,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
         content.appendChild(notice('기록된 핀 위치나 이름만 바로잡습니다. 실제로 제품을 옮겼다면 제품 이동을 이용하세요.', 'muted'));
         content.appendChild(el('p', 'loc-muted loc-pin-coordinate', '현재 핀: 가로 ' + Math.round(floorDraft.x * 100) + '% · 세로 ' + Math.round(floorDraft.y * 100) + '%'));
         content.appendChild(button('핀 위치 바로잡기', async function () {
-          var chosen = await pickLocation({layout: layout, onEditLayout: editNestedLayout, mode: outdoor ? 'outdoorOnly' : 'floorOnly', outdoorZoneId: floorDraft.zoneId, existingLocations: locations.filter(function (loc) { return isPin(loc) && loc.id !== selectedSource.id; })});
+          var chosen = await pickLocation({layout: layout, layoutSync: options.layoutSync, onEditLayout: editNestedLayout, mode: outdoor ? 'outdoorOnly' : 'floorOnly', outdoorZoneId: floorDraft.zoneId, existingLocations: locations.filter(function (loc) { return isPin(loc) && loc.id !== selectedSource.id; })});
           if (!chosen || chosen.type !== floorDraft.type || (outdoor && chosen.zoneId !== floorDraft.zoneId)) return;
           floorDraft.x = chosen.x; floorDraft.y = chosen.y; dialog.error('');
           var currentCoordinate = content.querySelector('.loc-pin-coordinate');
@@ -4925,7 +5035,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
         var result = assertCallbackResult(await options.onCommit(clone(operation))); dialog.setBusy(false); dialog.close({operation: operation, result: result, summary: summary, focusLocation: clone(focusLocation)});
       } catch (error) { dialog.setBusy(false); dialog.error(errorText(error)); }
     }
-    render(); return dialog.promise;
+    render(); watchLayout(dialog, options.layoutSync, updateMoveLayout); return dialog.promise;
   }
   async function editLayout(options) {
     options = options || {};
@@ -5490,7 +5600,22 @@ var LocationApp = (function () {
   var OUTBOX_KEY = 'phLocationOutbox', outbox = null, outboxCorrupt = false;
   var AUTO_INBOUND_KEY = 'phAutoInboundLocation', autoInboundLocation = false;
   var DISPLAY_CACHE_KEY = 'phLocationDisplayCache', loadingProducts = null, loadingEndpoint = '', activeEndpoint = sheetUrl;
-  var newUnitIds = new WeakMap();
+  var newUnitIds = new WeakMap(), layoutListeners = new Set(), layoutFreshness = '';
+  function layoutUpdate() { layoutListeners.forEach(function (update) { update(layout, sheetUrl); }); }
+  function liveUI(method, options) {
+    var endpoint = sheetUrl;
+    options.layoutSync = {
+      status: function () { return sheetUrl === endpoint ? layoutFreshness : ''; },
+      subscribe: function (update) {
+        function listener(next, source) {
+          if (source === endpoint && update(next) && options.onLayoutUpdate) options.onLayoutUpdate(next);
+        }
+        layoutListeners.add(listener);
+        return function () { layoutListeners.delete(listener); };
+      }
+    };
+    return U[method](options);
+  }
   var previousLocationsRequests = Object.create(null), lastSpotLookups = new Map(), showUnassignedOnly = false;
   var original = { jsonp: jsonpFetch, load: loadAllProducts, pending: renderPending, products: renderProducts, dashboard: renderDashboard,
     history: renderHistory, commit: commitAll, cancel: cancelHistory, openEdit: openProdEdit,
@@ -5578,7 +5703,7 @@ var LocationApp = (function () {
       var raw = localStorage.getItem('phProductCache'), saved = JSON.parse(localStorage.getItem(DISPLAY_CACHE_KEY) || 'null');
       if (!raw || !saved || saved.version !== 1 || saved.endpoint !== sheetUrl || saved.productsHash !== productCacheHash(raw)) return;
       var products = JSON.parse(raw); if (!Array.isArray(products) || !products.length) return;
-      layout = C.validateLayout(saved.warehouseLayout); enabled = true;
+      layout = C.validateLayout(saved.warehouseLayout); enabled = true; layoutFreshness = 'checking';
       locationCapabilities = saved.locationCapabilities || {};
       // A cached diagram enables viewing only. Saving still needs a live capability check.
       decorateLayoutSettings();
@@ -5748,13 +5873,21 @@ var LocationApp = (function () {
   function persistLocationHistory() {
     try { localStorage.setItem('phHistory', JSON.stringify(histLog)); } catch (_) {}
   }
-  function receive(data) {
+  function receive(data, inventoryRead) {
     if (!data || !data.success) return;
-    if (data.warehouseLayout) layout = C.validateLayout(data.warehouseLayout);
-    if (data.layout) layout = C.validateLayout(data.layout);
+    var previous = layout, previousFreshness = layoutFreshness;
+    var suppliedLayout = data.layout || data.warehouseLayout;
+    if (suppliedLayout) {
+      var incoming = C.validateLayout(suppliedLayout);
+      if (incoming.revision > layout.revision || incoming.revision === layout.revision && (!enabled || layoutFreshness)) {
+        layout = incoming;
+      }
+      if (incoming.revision >= previous.revision && (inventoryRead || incoming.revision > previous.revision)) layoutFreshness = '';
+    }
     if (data.locationEnabled === true && (data.warehouseLayout || data.layout)) { enabled = true; decorateLayoutSettings(); }
     if (data.locationCapabilities && typeof data.locationCapabilities === 'object') locationCapabilities = data.locationCapabilities;
     if (Array.isArray(data.locationHistory)) locationHistory = data.locationHistory.filter(function (h) { return h.type !== 'in' && h.type !== 'out' || h.isCancellation || h.undoOf; });
+    if (layout !== previous || layoutFreshness !== previousFreshness) layoutUpdate();
   }
   function markStale() { Object.keys(drafts).forEach(function (k) { drafts[k].stale = true; }); ['in', 'out'].forEach(function (mode) { list(mode).forEach(function (item) { item.unitRows.forEach(function (_, index) { var totals = target(item, index); if (totals.boxQty || totals.unitQty) { var k = draftKey(mode, item, index); drafts[k] = Object.assign({}, drafts[k] || {}, {stale: true}); } }); }); }); }
   function saveUncertain(stored) {
@@ -5968,7 +6101,7 @@ var LocationApp = (function () {
     if (!totals.boxQty && !totals.unitQty && mode === 'in') {
       picking = true;
       try {
-        var chosen = selected || await U.pickLocation({layout: layout, onEditLayout: editWarehouseLayout, existingLocations: state.locations.filter(function (l) { return l.type !== 'unassigned' && !l.orphan; }), guidanceMessage: inboundGuidance(row, state), previousLocationsPromise: previousLocationsFor(row, state)});
+        var chosen = selected || await liveUI('pickLocation', {layout: layout, onEditLayout: editWarehouseLayout, existingLocations: state.locations.filter(function (l) { return l.type !== 'unassigned' && !l.orphan; }), guidanceMessage: inboundGuidance(row, state), previousLocationsPromise: previousLocationsFor(row, state)});
         if (chosen && !entryLocked() && itemBy(mode, id) === item) { var current = pendingRow(item, index, mode); if (draftRowKey(current) === draftRowKey(row) && operationState(current).revision === state.revision) saveSelectedLocation(item, index, current, chosen); }
       } finally { picking = false; decoratePending(mode); }
       return;
@@ -5979,15 +6112,15 @@ var LocationApp = (function () {
     try {
       var initial = d && d.signature === signature(row, totals) && d.operation ? d.operation.allocations : [], op;
       var previous = mode === 'in' ? previousLocationsFor(row, state) : undefined;
-      if (action === 'new') { var place = await U.pickLocation({layout: layout, onEditLayout: mode === 'in' ? editWarehouseLayout : null, existingLocations: state.locations.filter(function (l) { return l.type !== 'unassigned' && !l.orphan; }), guidanceMessage: mode === 'in' ? inboundGuidance(row, state) : '', previousLocationsPromise: previous}); if (!place) return; initial = [Object.assign({location: place}, totals)]; }
-      op = await U.allocate({layout: layout, onEditLayout: mode === 'in' ? editWarehouseLayout : null, row: row, state: state, kind: mode, allowOrphanRecovery: locationCapabilities.orphanRecovery === 1, boxQty: totals.boxQty, unitQty: totals.unitQty, initialAllocations: initial, guidanceMessage: mode === 'in' ? inboundGuidance(row, state) : '', previousLocationsPromise: previous});
+      if (action === 'new') { var place = await liveUI('pickLocation', {layout: layout, onEditLayout: mode === 'in' ? editWarehouseLayout : null, existingLocations: state.locations.filter(function (l) { return l.type !== 'unassigned' && !l.orphan; }), guidanceMessage: mode === 'in' ? inboundGuidance(row, state) : '', previousLocationsPromise: previous}); if (!place) return; initial = [Object.assign({location: place}, totals)]; }
+      op = await liveUI('allocate', {layout: layout, onEditLayout: mode === 'in' ? editWarehouseLayout : null, row: row, state: state, kind: mode, allowOrphanRecovery: locationCapabilities.orphanRecovery === 1, boxQty: totals.boxQty, unitQty: totals.unitQty, initialAllocations: initial, guidanceMessage: mode === 'in' ? inboundGuidance(row, state) : '', previousLocationsPromise: previous});
       if (op && !entryLocked() && itemBy(mode, id) === item && signature(pendingRow(item, index, mode), target(item, index)) === signature(row, totals)) setDraft(mode, item, index, row, op);
     } finally { picking = false; decoratePending(mode); }
   }
   async function view(rows, initialAssignRowId, focusLocation) {
     if (!Array.isArray(rows)) rows = [rows];
     function currentRows() { return rows.map(function (row) { var current = row.isNew ? row : resolve(identity(row), row.name) || row; return Object.assign({}, current, {locationState: C.normalizeStateForView(current, layout)}); }); }
-    return U.view({layout: layout, onEditLayout: editWarehouseLayout, rows: currentRows(), initialAssignRowId: initialAssignRowId, focusLocation: focusLocation, allowOrphanRecovery: locationCapabilities.orphanRecovery === 1, onManage: async function (row, location) {
+    return liveUI('view', {layout: layout, onEditLayout: editWarehouseLayout, rows: currentRows(), initialAssignRowId: initialAssignRowId, focusLocation: focusLocation, allowOrphanRecovery: locationCapabilities.orphanRecovery === 1, onManage: async function (row, location) {
       assertWritable(); var current = resolve(identity(row), row.name);
       if (!current) fail('품목 목록을 새로고침한 뒤 위치를 다시 확인해 주세요.', 'ROW_NOT_FOUND');
       var revision = layout.revision, result = await manage(current, location);
@@ -6006,7 +6139,7 @@ var LocationApp = (function () {
     var current = allSheetProducts.find(function (p) { return key(p) === key(row); }) || row;
     var state = C.normalizeStateForView(current, layout), orphan = state.locations.some(function (loc) { return loc.orphan; }), canRecover = locationCapabilities.orphanRecovery === 1;
     if (orphan && !canRecover) fail('이 연결은 도면에 없는 위치의 이동을 아직 지원하지 않습니다. 새로고침한 뒤 다시 확인해 주세요.', 'CAPABILITY_UNAVAILABLE');
-    var result = await U.manage({layout: layout, onEditLayout: editWarehouseLayout, row: current, state: orphan ? state : C.normalizeState(current, layout), sourceLocationId: location && location.id, allowOrphanRecovery: canRecover, onCommit: function (op) { return submit({action: 'locationTransaction', requestId: uuid(), changes: [change(current, op)]}, {suppressSaveToast: op.kind === 'move' || op.kind === 'assign'}); }});
+    var result = await liveUI('manage', {layout: layout, onEditLayout: editWarehouseLayout, row: current, state: orphan ? state : C.normalizeState(current, layout), sourceLocationId: location && location.id, allowOrphanRecovery: canRecover, onCommit: function (op) { return submit({action: 'locationTransaction', requestId: uuid(), changes: [change(current, op)]}, {suppressSaveToast: op.kind === 'move' || op.kind === 'assign'}); }});
     if (result && result.summary) { showToast(result.summary, 'ok'); var completionToast = document.getElementById('toast'); if (completionToast) completionToast.classList.add('la-location-toast'); }
     return result;
   }
@@ -6268,7 +6401,9 @@ var LocationApp = (function () {
         if (tasks.length) await Promise.all(tasks);
         if (entryLocked() || itemBy('in', item.id) !== item || item.unitRows[index] !== unit || sheetUrl !== endpoint) return;
         var readyRow = pendingRow(item, index, 'in');
-        if (draftRowKey(readyRow) !== draftRowKey(row) || operationState(readyRow).revision !== state.revision || layout.revision !== originLayout) fail('재고 또는 도면이 변경되었습니다. 위치를 다시 선택해 주세요.', 'CONFLICT');
+        var readyState = operationState(readyRow);
+        if (draftRowKey(readyRow) !== draftRowKey(row) || readyState.revision !== state.revision) fail('재고가 변경되었습니다. 위치를 다시 선택해 주세요.', 'CONFLICT');
+        row = readyRow; state = readyState; originLayout = layout.revision;
       }
       var plan = optional && optionalInboundPlan(item, index, row, state);
       var lines = optional ? plan.lines : inboundLines(item, index, row, state);
@@ -6277,13 +6412,10 @@ var LocationApp = (function () {
         if (loc && loc.type !== 'unassigned' && !loc.orphan) places.set(loc.id, loc);
       });
       var arrival = optional ? Object.assign({label: kind === 'boxQty' ? row.unitLabel || '묶음' : '낱개', total: target(item, index)[kind]}, plan.choices[kind]) : null;
-      var place = await U.pickLocation({layout: layout, existingLocations: Array.from(places.values()),
+      var place = await liveUI('pickLocation', {layout: layout, existingLocations: Array.from(places.values()),
         guidanceMessage: optional ? '' : inboundGuidance(row, state), previousLocationsPromise: inboundSpotHint(row, state, kind, optional), inboundAssignment: arrival,
-        onEditLayout: async function () {
-          var result = await editWarehouseLayout();
-          if (result && result.layout && sheetUrl === endpoint) originLayout = result.layout.revision;
-          return result;
-        }});
+        onEditLayout: editWarehouseLayout,
+        onLayoutUpdate: function (next) { originLayout = next.revision; }});
       if (!place || entryLocked() || itemBy('in', item.id) !== item || item.unitRows[index] !== unit) return;
       var current = pendingRow(item, index, 'in'), currentState = operationState(current);
       if (draftRowKey(current) !== draftRowKey(row) || currentState.revision !== state.revision || layout.revision !== originLayout || sheetUrl !== endpoint) fail('재고 또는 도면이 변경되었습니다. 위치를 다시 선택해 주세요.', 'CONFLICT');
@@ -6330,10 +6462,10 @@ var LocationApp = (function () {
     if (mode === 'in' && (totals.boxQty || totals.unitQty)) {
       try { operation = operationFor('in', item, index, row, totals); } catch (_) {}
       if (operation && (!location || operation.allocations.some(function (entry) { return entry.location.id === location.id; }))) {
-        return U.view({layout: layout, onEditLayout: editWarehouseLayout, rows: [inboundPreviewRow(row, operation)], focusLocation: location});
+        return liveUI('view', {layout: layout, onEditLayout: editWarehouseLayout, rows: [inboundPreviewRow(row, operation)], focusLocation: location});
       }
     }
-    if (mode === 'in' && location) return U.view({layout: layout, onEditLayout: editWarehouseLayout, rows: [row], focusLocation: location});
+    if (mode === 'in' && location) return liveUI('view', {layout: layout, onEditLayout: editWarehouseLayout, rows: [row], focusLocation: location});
     return view([row]);
   }
   var newInboundIntents = new WeakMap();
@@ -6880,7 +7012,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.13', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.13.1', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
@@ -7267,7 +7399,7 @@ var LocationApp = (function () {
       var row = editLocationRow(modal), state = operationState(row), place = null;
       if (!clear) {
         var places = realInboundLocations(state).concat(rememberedPlaces(row, state, kind).filter(isUsableInboundLocation));
-        place = await U.pickLocation({layout: layout, existingLocations: Array.from(new Map(places.map(function (loc) { return [loc.id, loc]; })).values())});
+        place = await liveUI('pickLocation', {layout: layout, existingLocations: Array.from(new Map(places.map(function (loc) { return [loc.id, loc]; })).values())});
         if (!place) return;
       }
       if (!modal.isConnected) return;
@@ -7297,7 +7429,7 @@ var LocationApp = (function () {
     try {
       if (modify) await manage(row);
       else if (enabled && !busy && !outbox && !outboxCorrupt) await view([row]);
-      else await U.view({layout: layout, rows: [row]});
+      else await liveUI('view', {layout: layout, rows: [row]});
     } finally {
       context.nested = false; modal.inert = previousInert;
       if (modal.isConnected) {
@@ -7439,7 +7571,7 @@ var LocationApp = (function () {
       checked = false;
       fail('위치 재고 기능을 확인할 수 없습니다. 시트 연결을 다시 확인해 주세요.', 'CAPABILITY_UNAVAILABLE');
     }
-    receive(data);
+    receive(data, inventoryRead);
     if (data && data.success && inventoryRead) {
       checked = true; enabled = data.locationEnabled === true; deferredPackageUnit = data.deferredPackageUnit === true; activeEndpoint = endpoint;
       locationCapabilities = data.locationCapabilities && typeof data.locationCapabilities === 'object' ? data.locationCapabilities : {};
@@ -7452,9 +7584,10 @@ var LocationApp = (function () {
   loadAllProducts = function () {
     var endpoint = sheetUrl;
     if (loadingProducts && loadingEndpoint === endpoint) return loadingProducts;
-    if (activeEndpoint !== endpoint) { enabled = false; checked = false; deferredPackageUnit = false; locationCapabilities = {}; connectedInventorySheets = null; layout = C.defaultLayout(); activeEndpoint = endpoint; clearLocationDecorations(); }
+    if (activeEndpoint !== endpoint) { enabled = false; checked = false; deferredPackageUnit = false; locationCapabilities = {}; connectedInventorySheets = null; layout = C.defaultLayout(); layoutFreshness = ''; activeEndpoint = endpoint; clearLocationDecorations(); }
     if (mismatchedOutbox()) renderOutbox();
     hydrateDisplayCache();
+    if (layoutFreshness === 'stale') { layoutFreshness = 'checking'; layoutUpdate(); }
     var pending = original.load();
     // The original loader restores phProductCache synchronously before its first await.
     if (enabled) { syncPending(); decoratePending('in'); decoratePending('out'); if (mode === 'prod') renderProducts(document.getElementById('prod-search') && document.getElementById('prod-search').value || ''); }
@@ -7462,6 +7595,7 @@ var LocationApp = (function () {
     var current = Promise.resolve(pending).then(function () {
       if (endpoint !== sheetUrl) return;
       if (enabled) { syncPending(); decoratePending('in'); decoratePending('out'); if (mode === 'prod') renderProducts(document.getElementById('prod-search') && document.getElementById('prod-search').value || ''); }
+      if (layoutFreshness === 'checking') { layoutFreshness = 'stale'; layoutUpdate(); }
       persistDisplayCache(); renderOutbox();
     }).finally(function () { if (loadingProducts === current) loadingProducts = null; });
     loadingProducts = current; return current;
