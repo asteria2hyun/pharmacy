@@ -3898,7 +3898,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
     var drawing = svg('svg', {class: 'loc-hydrant-clearance', viewBox: '0 0 1000 1000', preserveAspectRatio: 'none', 'aria-hidden': 'true'});
     var defs = svg('defs', {});
     var pattern = svg('pattern', {id: patternId, width: 22, height: 22, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)'});
-    pattern.appendChild(svg('rect', {width: 6, height: 22, fill: '#dc2626', 'fill-opacity': .23}));
+    pattern.appendChild(svg('rect', {width: 6, height: 22, fill: '#dc2626', 'fill-opacity': .36}));
     defs.appendChild(pattern); drawing.appendChild(defs);
     var r = core().HYDRANT_CLEARANCE * 1000;
     hydrants.forEach(function (fixture) {
@@ -7012,7 +7012,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.13.2', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.13.3', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
