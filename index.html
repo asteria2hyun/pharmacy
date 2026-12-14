@@ -670,6 +670,21 @@ button.loc-shelf{cursor:pointer}.loc-shelf-occupied{background:#f5f3ff;border-co
 .la-in-assignment-list .loc-field{display:grid;grid-template-columns:minmax(0,1fr) 78px;align-items:center;gap:8px}
 .la-in-assignment-list .loc-muted{margin:0}
 
+.loc-map > .loc-floor-zone-caption {
+  z-index: 4;
+  width: max-content;
+  text-align: left;
+}
+
+.loc-map > .loc-floor-pin {
+  margin-top: var(--loc-pin-caption-offset, 0px);
+}
+
+.loc-map > .loc-floor-pin.loc-floor-pin-near-caption {
+  width: 25px;
+  height: 30px;
+  border-color: rgba(255, 255, 255, .7);
+}
 /* location-release-styles:end */
 .loc-editor-map-caption{font-size:11px;color:#475569;text-align:center;margin-bottom:4px}
 .loc-editor-map{min-height:0;width:100%;height:min(48dvh,480px);aspect-ratio:auto;overflow:visible}
@@ -3696,6 +3711,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
     return parts.join(' · ') || '0개';
   }
   function label(location, layout) { return core().locationLabel(location, layout); }
+  function ro(word) {
+    var last = String(word).trim().slice(-1), code = last.charCodeAt(0);
+    if (code >= 0xac00 && code <= 0xd7a3) {
+      var final = (code - 0xac00) % 28;
+      return word + (final === 0 || final === 8 ? '로' : '으로');
+    }
+    if (/[0-9]/.test(last)) return word + ('036'.indexOf(last) >= 0 ? '으로' : '로');
+    return word + '(으)로';
+  }
   function live(state) { return (state.locations || []).filter(function (loc) { return loc.boxQty > 0 || loc.unitQty > 0; }); }
   function resolveState(options, layout) {
     if (options.state) return clone(options.state);
@@ -3945,19 +3969,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
     var expanded = outdoors.length || fixtures.length || entrances.length || options.editor;
     var surround = expanded ? el('div', 'loc-map-surround') : null;
     room.setAttribute('role', 'group'); room.setAttribute('aria-label', options.readOnly ? '창고 도면, 조회 전용' : '창고 도면');
-    if (options.editor) container.appendChild(el('div', 'loc-editor-map-caption', '창고 · 위에서 본 모습'));
-    else room.appendChild(el('div', 'loc-room-label', '창고 · 위에서 본 모습'));
+    container.appendChild(el('div', 'loc-editor-map-caption', '창고 · 위에서 본 모습'));
     if (entrances.length) room.classList.add('loc-map-has-entrance');
-    // Map/picker labels: separate captions can avoid pin hit areas without
-    // moving the saved pin or changing its exact coordinates.
     var zoneCaptions = [];
     (options.editor ? [] : layout.floorZones || []).forEach(function (zone) {
       if (zone.archived) return;
       var area = el('div', 'loc-floor-zone'), caption = el('span', 'loc-floor-zone-label loc-floor-zone-caption', zone.label);
       area.style.left = (zone.x * 100) + '%'; area.style.top = (zone.y * 100) + '%';
       area.style.width = (zone.width * 100) + '%'; area.style.height = (zone.height * 100) + '%';
-      caption.style.left = (zone.x * 100) + '%'; caption.style.top = (zone.y * 100) + '%'; caption.style.width = (zone.width * 100) + '%';
-      room.append(area, caption); zoneCaptions.push({zone: zone, area: area, caption: caption});
+      caption.style.left = (zone.x * 100) + '%'; caption.style.top = (zone.y * 100) + '%';
+      room.append(area, caption); zoneCaptions.push({zone: zone, caption: caption});
     });
     var clearance = mapHydrantClearance(fixtures);
     if (clearance) room.appendChild(clearance);
@@ -4051,31 +4072,48 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
         return {left: rect.left - bounds.left - paddingX - margin, top: rect.top - bounds.top - paddingY - margin,
           right: rect.right - bounds.left - paddingX + margin, bottom: rect.bottom - bounds.top - paddingY + margin};
       }
-      function overlaps(candidate, areas) {
-        return areas.some(function (area) { return candidate.left < area.right && candidate.right > area.left && candidate.top < area.bottom && candidate.bottom > area.top; });
-      }
-      var occupied = Array.from(room.querySelectorAll('.loc-rack'), function (rack) { return roomRect(rack, 3); });
-      var pins = Array.from(room.querySelectorAll('.loc-floor-pin'), function (pin) { return roomRect(pin, 3); });
-      var zoneAreas = zoneCaptions.map(function (entry) { return roomRect(entry.area, 0); });
-      zoneCaptions.forEach(function (entry, index) {
-        var zone = entry.zone, caption = entry.caption, width = Math.min(room.clientWidth, Math.max(zone.width * room.clientWidth, 44)); caption.style.width = width + 'px';
-        var height = caption.getBoundingClientRect().height, x = Math.max(0, Math.min(room.clientWidth - width, zone.x * room.clientWidth));
-        var top = zone.y * room.clientHeight, bottom = (zone.y + zone.height) * room.clientHeight;
-        function captionRect(y) { return {left: x, top: y, right: x + width, bottom: y + height}; }
-        function free(candidate) { return !overlaps(candidate, occupied) && !overlaps(candidate, pins); }
-        var inside = [captionRect(top + 2), captionRect(Math.max(top + 2, bottom - height - 2))];
-        var bothOnPins = inside.every(function (candidate) { return overlaps(candidate, pins); });
-        var best = inside.find(function (candidate) { return candidate.bottom <= bottom && free(candidate); });
-        if (!best && !bothOnPins) {
-          var otherZones = zoneAreas.filter(function (_, i) { return i !== index; });
-          best = [captionRect(top - height - 5), captionRect(bottom + 5)].find(function (candidate) {
-            return candidate.top >= 0 && candidate.bottom <= room.clientHeight && free(candidate) && !overlaps(candidate, otherZones);
-          });
-        }
-        caption.classList.toggle('loc-floor-zone-caption-fallback', !best);
-        if (!best) best = bothOnPins ? inside[0] : inside.find(function (candidate) { return !overlaps(candidate, occupied); }) || inside[0];
-        caption.style.left = x + 'px'; caption.style.top = best.top + 'px'; occupied.push(best);
+      function overlaps(a, b) { return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top; }
+      var captionRects = zoneCaptions.map(function (entry) {
+        var zone = entry.zone, caption = entry.caption;
+        caption.style.maxWidth = Math.min(room.clientWidth, Math.max(zone.width * room.clientWidth - 4, 44)) + 'px';
+        var size = caption.getBoundingClientRect();
+        caption.style.left = Math.min(room.clientWidth - size.width, zone.x * room.clientWidth + 2) + 'px';
+        caption.style.top = Math.min(room.clientHeight - size.height, zone.y * room.clientHeight + 2) + 'px';
+        return roomRect(caption, 2);
       });
+      if (captionRects.length) {
+        var pins = Array.from(room.querySelectorAll('.loc-floor-pin'));
+        var fixed = Array.from(room.querySelectorAll('.loc-rack, .loc-map-fixture'), function (node) { return roomRect(node, 2); });
+        pins.forEach(function (pin) {
+          pin.style.removeProperty('--loc-pin-caption-offset');
+          pin.classList.remove('loc-floor-pin-near-caption');
+        });
+        var pinRects = pins.map(function (pin) { return roomRect(pin, 2); });
+        pins.forEach(function (pin, index) {
+          var marker = pinRects[index];
+          var touched = captionRects.filter(function (caption) { return overlaps(marker, caption); });
+          if (!touched.length) return;
+          var shift = Math.ceil(Math.max.apply(null, touched.map(function (caption) { return caption.bottom; })) - marker.top);
+          var obstacles = captionRects.concat(fixed, pinRects.filter(function (_, other) { return other !== index; }));
+          function place(bounds, offset) {
+            var shifted = {left: bounds.left, right: bounds.right, top: bounds.top + offset, bottom: bounds.bottom + offset};
+            if (shifted.top < 0 || shifted.bottom > room.clientHeight || obstacles.some(function (area) { return overlaps(shifted, area); })) return false;
+            // Offset only the displayed marker. The same saved point and pin button are used.
+            pin.style.setProperty('--loc-pin-caption-offset', offset + 'px');
+            pinRects[index] = shifted;
+            return true;
+          }
+          if (!place(marker, shift)) {
+            pin.classList.add('loc-floor-pin-near-caption');
+            var compact = roomRect(pin, 2);
+            pinRects[index] = compact;
+            if (!place(compact, 0)) {
+              var above = Math.floor(Math.min.apply(null, touched.map(function (caption) { return caption.top; })) - compact.bottom);
+              place(compact, above);
+            }
+          }
+        });
+      }
       outdoorNodes.forEach(function (entry) {
         var zoneBounds = entry.area.getBoundingClientRect(), captionBounds = entry.caption.getBoundingClientRect();
         var horizontal = entry.area.parentElement.classList.contains('loc-outdoor-lane-top') || entry.area.parentElement.classList.contains('loc-outdoor-lane-bottom');
@@ -4233,7 +4271,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
     function moveDetails() {
       var destination = label(draft[0].location, layout);
       return stock.map(function (entry) {
-        return '기존 ' + entry.qty + '개 ' + label(entry.location, layout) + (entry.location.id === selectedId ? '에 유지' : ' → ' + destination + '으로 이동');
+        return '기존 ' + entry.qty + '개 ' + label(entry.location, layout) + (entry.location.id === selectedId ? '에 유지' : ' → ' + ro(destination) + ' 이동');
       });
     }
     async function finish() {
@@ -4242,7 +4280,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       if (move && stock.length > 1) {
         var confirmedRevision = layout.revision, proposedId = selectedId;
         dialog.setBusy(true);
-        var review = modal('기존 재고 이동 확인', '입고 전체 확정 시 모두 ' + label(entries[0].location, layout) + '으로 이동합니다.');
+        var review = modal('기존 재고 이동 확인', '입고 전체 확정 시 모두 ' + ro(label(entries[0].location, layout)) + ' 이동합니다.');
         moveDetails().forEach(function (line) { review.body.appendChild(notice(line)); });
         review.footer.append(cancelButton(review), button('모두 이동하도록 배정', function () { review.close(true); }, 'loc-btn loc-btn-primary'));
         var approved = await review.promise; dialog.setBusy(false);
@@ -4269,9 +4307,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
         balance.textContent = remaining < 0 ? '입고 수량 ' + Math.abs(remaining) + '개 초과' : '위치 미등록 ' + remaining + '개';
         apply.disabled = !canApply();
       }
-      draft.forEach(function (entry) {
+      if (arrival.total && !stock.length) draft.forEach(function (entry) {
         var name = label(entry.location, layout);
-        if (!arrival.total || stock.length) { summary.appendChild(notice(name + (arrival.total ? ' · ' + arrival.total + '개' : ''), 'muted')); return; }
         var input = field(name + ' 배정 수량', entry.qty, function (value) {
           entry.qty = value;
           automatic = false;
@@ -5118,7 +5155,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       var item = visibleItems(kind)[0]; if (!item) return false;
       selected = {kind: kind, id: item.id}; return true;
     });
-    var history = [], future = [], gesture = null, canvas = null, editBefore = null, clearing = false, saving = false;
+    var history = [], future = [], gesture = null, canvas = null, editBefore = null, clearing = false, saving = false, revisionConflict = false;
     var minimumSize = 0.04, geometryInputs = {}, splitButtons = {}, objectNodes = [], inspectorTitle = null;
     var toolbar = el('div', 'loc-editor-toolbar'), workspace = el('div', 'loc-editor-workspace'), stage = el('div', 'loc-editor-stage'), mapArea = el('div', 'loc-editor-map-area'), inspector = el('section', 'loc-editor-inspector');
     inspector.setAttribute('aria-label', '선택한 대상 설정');
@@ -5141,6 +5178,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       undoButton, redoButton, button('빈 도면으로 시작', clearLayout, 'loc-btn loc-btn-secondary'), defaultFeaturesButton);
     var instruction = notice('대상을 끌어 이동하고, 오른쪽 아래 손잡이로 크기를 바꾸세요. 아래 숫자와 버튼으로도 조정할 수 있습니다.', 'muted');
     var validationHost = el('div', 'loc-editor-validation'), blockerHost = el('div', 'loc-editor-blockers'), saveButton = button('도면 저장', saveLayout, 'loc-btn loc-btn-primary');
+    var reloadButton = button('최신 도면 열기', function () { dialog.close({reload: true}); }, 'loc-btn loc-btn-primary');
     validationHost.setAttribute('role', 'status'); validationHost.setAttribute('aria-live', 'polite'); blockerHost.setAttribute('role', 'status'); blockerHost.setAttribute('aria-live', 'polite');
     var controls = el('div', 'loc-editor-controls');
     controls.append(toolbar, instruction, validationHost, blockerHost, inspector);
@@ -5171,7 +5209,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       object.x = bounded(object.x, 0, 1 - object[width]); object.y = bounded(object.y, 0, 1 - object[height]);
     }
     function remember(before) {
-      if (JSON.stringify(before) !== JSON.stringify(draft)) { history.push(before); if (history.length > 40) history.shift(); future = []; dialog.error(''); }
+      if (JSON.stringify(before) !== JSON.stringify(draft)) { history.push(before); if (history.length > 40) history.shift(); future = []; if (!revisionConflict) dialog.error(''); }
       updateUndo(); validateDraft();
     }
     function updateUndo() { undoButton.disabled = !history.length; redoButton.disabled = !future.length; }
@@ -5517,7 +5555,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       }
       validationHost.replaceChildren(); errors.forEach(function (message) { validationHost.appendChild(el('div', 'loc-field-warning', message)); });
       warnings.forEach(function (message) { validationHost.appendChild(el('div', 'loc-editor-overlap-warning', message)); });
-      showBlockers(blockers); saveButton.disabled = !!(errors.length || blockers.length || saving || clearing);
+      showBlockers(blockers); saveButton.disabled = !!(errors.length || blockers.length || saving || clearing || revisionConflict);
       return {valid: !errors.length && !blockers.length, layout: normalized, warnings: warnings};
     }
     function changeGeometry(key, delta) {
@@ -5549,9 +5587,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       return confirmation.promise;
     }
     async function saveLayout() {
-      if (saving || clearing || gesture) return;
+      if (saving || clearing || gesture || revisionConflict) return;
       var serverBlockers = [], response, saved = false;
       try {
+        if (typeof options.checkRevision === 'function') options.checkRevision();
         finishFieldEdit();
         var checked = validateDraft(); if (!checked.valid) return; var normalized = checked.layout;
         if (typeof options.onSave !== 'function') throw new Error('도면 저장 기능이 연결되지 않았습니다.');
@@ -5565,19 +5604,30 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
         var result = assertCallbackResult(response);
         dialog.setBusy(false); dialog.close({layout: result && result.layout || normalized, result: result}); saved = true;
       } catch (error) {
+        revisionConflict = !!error && error.code === 'LAYOUT_REVISION_CONFLICT';
         dialog.error(errorText(error));
-        var details = error && error.details || response && response.details, blockers = Array.isArray(details) ? details : details && details.blockers;
-        serverBlockers = Array.isArray(blockers) ? blockers : [];
+        if (revisionConflict) {
+          saveButton.replaceWith(reloadButton);
+        } else {
+          var details = error && error.details || response && response.details, blockers = Array.isArray(details) ? details : details && details.blockers;
+          serverBlockers = Array.isArray(blockers) ? blockers : [];
+        }
       } finally {
         saving = false; dialog.setBusy(false); if (!saved) validateDraft();
+        if (revisionConflict) reloadButton.focus({preventScroll: true});
         if (serverBlockers.length) { showBlockers(serverBlockers); saveButton.disabled = true; }
       }
     }
-    renderAll(); return dialog.promise;
+    renderAll();
+    if (typeof options.onOpen === 'function') options.onOpen(function () {
+      if (stack[stack.length - 1] !== dialog || dialog.panel.contains(document.activeElement)) return;
+      dialog.panel.tabIndex = -1;
+      dialog.panel.focus({preventScroll: true});
+    });
+    return dialog.promise;
   }
   global.LocationUI = Object.freeze({ pickLocation: pickLocation, view: view, allocate: allocate, adjust: adjust, pickPackageOpening: pickPackageOpening, manage: manage, editLayout: editLayout });
 })(typeof window !== 'undefined' ? window : globalThis);
-
 
 /* location-module: product-tab.js */
 let productBarcodeQuery = '';
@@ -5701,6 +5751,8 @@ var LocationApp = (function () {
   var AUTO_INBOUND_KEY = 'phAutoInboundLocation', autoInboundLocation = false;
   var DISPLAY_CACHE_KEY = 'phLocationDisplayCache', loadingProducts = null, loadingEndpoint = '', activeEndpoint = sheetUrl;
   var newUnitIds = new WeakMap(), layoutListeners = new Set(), layoutFreshness = '';
+  var layoutEditorSession = null;
+  var layoutConflictMessage = '도면이 다른 곳에서 바뀌었습니다. 최신 도면으로 다시 열어 주세요.';
   function layoutUpdate() { layoutListeners.forEach(function (update) { update(layout, sheetUrl); }); }
   function liveUI(method, options) {
     var endpoint = sheetUrl;
@@ -6097,7 +6149,9 @@ var LocationApp = (function () {
       }
       if (data.retryable !== true && data.code !== 'SAVE_UNCERTAIN' && data.code !== 'BUSY') {
         storeOutbox(null);
-        try { markStale(); await refresh(); } catch (_) {}
+        var layoutConflict = current.payload.action === 'saveWarehouseLayout' &&
+          (data.code === 'LAYOUT_REVISION_CONFLICT' || data.code === 'CONFLICT');
+        if (!layoutConflict) { try { markStale(); await refresh(); } catch (_) {} }
       }
       throw Object.assign(new Error(data.message || '저장하지 못했습니다. 입력 내용을 확인해 주세요.'), {code: data.code, retryable: data.retryable, details: data.details});
     } finally { busy = false; renderOutbox(); }
@@ -7093,18 +7147,70 @@ var LocationApp = (function () {
     });
     if (showUnassignedOnly && !visible) list.replaceChildren(node('div', 'la-unassigned-empty', '위치 미등록 재고가 있는 품목이 없습니다.'));
   }
-  async function editWarehouseLayout() {
-    if (!await ensureWriteCapability()) fail('현재 연결에서는 도면 저장이 지원되지 않습니다.', 'CAPABILITY_UNAVAILABLE');
-    var baseRevision = layout.revision;
-    return U.editLayout({layout: layout, getRows: function () { return clone(allSheetProducts); }, onSave: function (next) {
-      var validated = C.validateLayout(next);
-      if (validated.schemaVersion === 2 && locationCapabilities.warehouseLayoutV2 !== 1) {
-        fail('연결된 서버에서 바깥 구역·지시물·출입문을 아직 저장할 수 없습니다.', 'CAPABILITY_UNAVAILABLE');
-      }
-      return submit({action: 'saveWarehouseLayout', requestId: uuid(), expectedRevision: baseRevision, layout: validated}, {suppressSaveToast: true}).then(function (result) {
-        showToast('도면 저장 완료', 'ok'); return result;
-      });
-    }});
+  async function editWarehouseLayout(trigger) {
+    if (layoutEditorSession) {
+      if (layoutEditorSession.focus) layoutEditorSession.focus();
+      return null;
+    }
+    var session = {focus: null}, endpoint = sheetUrl;
+    layoutEditorSession = session;
+    var triggerLabel = trigger && trigger.textContent;
+    function setOpening(opening) {
+      if (!trigger) return;
+      trigger.disabled = opening;
+      trigger.textContent = opening ? '여는 중…' : triggerLabel;
+    }
+    try {
+      setOpening(true);
+      if (!await ensureWriteCapability()) fail('현재 연결에서는 도면 저장이 지원되지 않습니다.', 'CAPABILITY_UNAVAILABLE');
+      do {
+        if (endpoint !== sheetUrl) fail('시트 연결이 바뀌었습니다. 도면을 다시 열어 주세요.', 'ENDPOINT_CHANGED');
+        var latest;
+        try { latest = await jsonpFetch(endpoint + '?action=getWarehouseLayout'); }
+        catch (error) {
+          if (error && error.code === 'ENDPOINT_CHANGED') throw error;
+          fail('최신 도면을 불러오지 못했습니다. 다시 열어 주세요.', 'CAPABILITY_UNAVAILABLE');
+        }
+        if (!latest || !latest.success || !latest.layout) {
+          fail(latest && latest.message || '최신 도면을 불러오지 못했습니다. 다시 열어 주세요.', 'CAPABILITY_UNAVAILABLE');
+        }
+        var openingLayout = C.validateLayout(latest.layout);
+        if (layout.revision > openingLayout.revision) openingLayout = layout;
+        const baseRevision = openingLayout.revision;
+        function checkLayoutRevision() {
+          if (endpoint !== sheetUrl) fail('시트 연결이 바뀌었습니다. 도면을 다시 열어 주세요.', 'ENDPOINT_CHANGED');
+          if (layout.revision !== baseRevision) fail(layoutConflictMessage, 'LAYOUT_REVISION_CONFLICT');
+        }
+        setOpening(false);
+        var editorResult = await U.editLayout({
+          layout: openingLayout,
+          onOpen: function (focus) { session.focus = focus; },
+          getRows: function () { return clone(allSheetProducts); },
+          checkRevision: checkLayoutRevision,
+          onSave: async function (next) {
+            checkLayoutRevision();
+            var validated = C.validateLayout(next);
+            if (validated.schemaVersion === 2 && locationCapabilities.warehouseLayoutV2 !== 1) {
+              fail('연결된 서버에서 바깥 구역·지시물·출입문을 아직 저장할 수 없습니다.', 'CAPABILITY_UNAVAILABLE');
+            }
+            try {
+              var result = await submit({action: 'saveWarehouseLayout', requestId: uuid(), expectedRevision: baseRevision, layout: validated}, {suppressSaveToast: true});
+              showToast('도면 저장 완료', 'ok');
+              return result;
+            } catch (error) {
+              if (error && error.code === 'CONFLICT') fail(layoutConflictMessage, 'LAYOUT_REVISION_CONFLICT');
+              throw error;
+            }
+          }
+        });
+        session.focus = null;
+        if (editorResult && editorResult.reload) setOpening(true);
+      } while (editorResult && editorResult.reload);
+      return editorResult;
+    } finally {
+      setOpening(false);
+      layoutEditorSession = null;
+    }
   }
   function decorateLayoutSettings() {
     if (!enabled) return;
@@ -7113,7 +7219,10 @@ var LocationApp = (function () {
       var section = node('section', 'la-layout-settings'); section.id = 'la-layout-settings';
       section.appendChild(node('h3', '', '창고 배치'));
       section.appendChild(node('p', 'la-note', '처음 한 번 렉과 바닥 구역을 맞추고, 배치가 바뀔 때만 수정하세요.'));
-      section.appendChild(button('창고 도면 설정', editWarehouseLayout));
+      var layoutButton = node('button', 'la-button', '창고 도면 설정');
+      layoutButton.type = 'button';
+      layoutButton.addEventListener('click', function () { editWarehouseLayout(layoutButton).catch(toast); });
+      section.appendChild(layoutButton);
       container.appendChild(section);
     }
     if (container && optionalInboundEnabled() && !document.getElementById('la-auto-inbound-setting')) {
@@ -7135,7 +7244,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.14.1', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.14.2', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
@@ -7516,7 +7625,7 @@ var LocationApp = (function () {
     var tools = node('div', 'la-item-tools'), modify = button('위치 수정·이동', function () { return openEditLocation(modal, true, modify); });
     modify.disabled = !locations.length || orphan || !enabled || busy || !!outbox || outboxCorrupt;
     tools.appendChild(modify); section.appendChild(tools);
-    section.appendChild(node('div', 'la-note', orphan ? '도면 설정에서 렉을 복구하거나 관리자에게 확인하세요.' : !locations.length ? '재고가 없는 품목은 입고할 때 보관 위치를 지정합니다.' : '위치 변경은 적용할 때 저장됩니다. 입력 중인 상품 정보는 아래 저장 버튼으로 반영됩니다.'));
+    section.appendChild(node('div', 'la-note', orphan ? '도면 설정에서 렉을 복구하거나 관리자에게 확인하세요.' : !locations.length ? '재고가 없는 품목은 입고할 때 보관 위치를 지정합니다.' : '위치 변경은 적용할 때 저장됩니다. 입력 중인 상품 정보는 아래 [상품 정보 저장] 버튼으로 반영됩니다.'));
     renderSheetReview(modal, row);
     renderProductOpening(modal, row, state);
     renderProductLastSpots(modal, row, state);
