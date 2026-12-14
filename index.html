@@ -6047,8 +6047,57 @@ var LocationApp = (function () {
   }
   function optionalInboundEnabled() { return locationCapabilities.optionalInboundLocation === 1; }
   function lastSpotsEnabled() { return locationCapabilities.lastSpots === 1; }
+  function outgoingAllocationsFit(state, allocations) {
+    return allocations.every(function (entry) {
+      var location = state.locations.find(function (loc) { return loc.id === entry.locationId; });
+      return location && !location.orphan && location.boxQty >= entry.boxQty && location.unitQty >= entry.unitQty;
+    });
+  }
+  function outgoingStock(state) {
+    return state.locations.reduce(function (sum, loc) {
+      if (!loc.orphan) { sum.boxQty += loc.boxQty; sum.unitQty += loc.unitQty; }
+      return sum;
+    }, {boxQty: 0, unitQty: 0});
+  }
+  function outgoingPlan(item, index, row, state, totals) {
+    var key = draftKey('out', item, index), draft = drafts[key];
+    if (!draft || !draft.operation && !draft.selectedId) {
+      if (draft) delete drafts[key];
+      return automaticOutgoingAllocations(state, totals);
+    }
+    var sameTotals = draft.operation && draft.operation.totals.boxQty === totals.boxQty && draft.operation.totals.unitQty === totals.unitQty;
+    var allocations = draft.operation ? clone(draft.operation.allocations) : [];
+    if (!sameTotals && draft.selectedId && (totals.boxQty || totals.unitQty)) {
+      allocations = [Object.assign({locationId: draft.selectedId}, totals)];
+    }
+    if (draft.rowKey !== draftRowKey(row) || !sameTotals && !draft.selectedId || !outgoingAllocationsFit(state, allocations)) {
+      draft.stale = true;
+      return {allocations: draft.rowKey === draftRowKey(row) ? allocations : [], needsReview: true};
+    }
+    if (totals.boxQty || totals.unitQty) {
+      draft.operation = {kind: 'out', totals: clone(totals), allocations: clone(allocations)};
+      draft.revision = state.revision;
+      draft.signature = signature(row, totals);
+      draft.stale = false;
+    }
+    return {allocations: allocations};
+  }
+  var outgoingReviewMessage = '재고가 바뀌어 꺼낼 위치를 다시 확인해야 합니다.';
+  function outgoingShortages(stock, totals, row) {
+    var shortage = [];
+    if (totals.boxQty > stock.boxQty) shortage.push((row.unitLabel || '묶음') + ' 재고 ' + stock.boxQty + '개보다 많이 입력했습니다.');
+    if (totals.unitQty > stock.unitQty) shortage.push('낱개 재고 ' + stock.unitQty + '개보다 많이 입력했습니다.');
+    return shortage;
+  }
   function operationFor(mode, item, index, row, totals) {
-    var state = operationState(row), d = drafts[draftKey(mode, item, index)], sig = signature(row, totals);
+    var state = operationState(row), d = drafts[draftKey(mode, item, index)];
+    if (mode === 'out') {
+      var outgoing = outgoingPlan(item, index, row, state, totals);
+      var shortage = outgoingShortages(outgoingStock(state), totals, row);
+      if (shortage.length) fail(item.name + ': ' + shortage.join(' '), 'INSUFFICIENT_LOCATION_STOCK');
+      if (outgoing.needsReview) fail(item.name + ': ' + outgoingReviewMessage, 'ALLOCATION_REQUIRED');
+      return {kind: 'out', totals: clone(totals), allocations: outgoing.allocations};
+    }
     if (mode === 'in' && optionalInboundEnabled()) {
       if (optionalPlacementNeedsReview(d, row, state)) {
         fail(item.name + ': 보관 위치가 변경되었습니다. 위치 버튼을 눌러 다시 선택해 주세요.', 'CONFLICT');
@@ -6058,20 +6107,9 @@ var LocationApp = (function () {
     }
     if (d && d.stale) fail(item.name + ': 재고가 변경되어 위치를 다시 선택해야 합니다.', 'CONFLICT');
     if (d && (d.revision !== state.revision || d.rowKey !== draftRowKey(row))) { d.stale = true; fail(item.name + ': 보관 위치가 변경되었습니다. 실제 위치를 다시 선택해 주세요.', 'CONFLICT'); }
-    if (mode === 'in') {
-      var lines = inboundLines(item, index, row, state);
-      if (lines.some(function (line) { return !line.location && (line.boxQty || line.unitQty); })) fail(item.name + ': 입고 수량을 놓을 위치를 선택해 주세요.', 'ALLOCATION_REQUIRED');
-      return {kind: 'in', totals: clone(totals), allocations: inboundAllocations(lines)};
-    }
-    if (d && d.signature === sig) return clone(d.operation);
-    if (d && d.selectedId && d.revision === state.revision && d.rowKey === draftRowKey(row)) {
-      var loc = mode === 'in' && d.selectedLocation || state.locations.find(function (l) { return l.id === d.selectedId; });
-      if (loc && !loc.orphan && (mode === 'in' || loc.boxQty >= totals.boxQty && loc.unitQty >= totals.unitQty)) return {kind: mode, totals: clone(totals), allocations: [Object.assign(mode === 'in' ? {location: descriptor(loc)} : {locationId: loc.id}, totals)]};
-    }
-    if (d) fail(item.name + ': 선택한 위치의 출고 수량을 다시 확인해 주세요.', 'ALLOCATION_REQUIRED');
-    var automatic = automaticOutgoingAllocations(state, totals);
-    if (automatic.remaining.boxQty || automatic.remaining.unitQty) fail(item.name + ': 출고 가능한 재고가 부족합니다.', 'INSUFFICIENT_LOCATION_STOCK');
-    return {kind: 'out', totals: clone(totals), allocations: automatic.allocations};
+    var lines = inboundLines(item, index, row, state);
+    if (lines.some(function (line) { return !line.location && (line.boxQty || line.unitQty); })) fail(item.name + ': 입고 수량을 놓을 위치를 선택해 주세요.', 'ALLOCATION_REQUIRED');
+    return {kind: 'in', totals: clone(totals), allocations: inboundAllocations(lines)};
   }
   function change(row, operation, metadata) {
     var state = operationState(row); C.applyOperation(state, operation, layout);
@@ -6204,7 +6242,9 @@ var LocationApp = (function () {
     if (Array.isArray(data.locationHistory)) locationHistory = data.locationHistory.filter(function (h) { return h.type !== 'in' && h.type !== 'out' || h.isCancellation || h.undoOf; });
     if (layout !== previous || layoutFreshness !== previousFreshness) layoutUpdate();
   }
-  function markStale() { Object.keys(drafts).forEach(function (k) { drafts[k].stale = true; }); ['in', 'out'].forEach(function (mode) { list(mode).forEach(function (item) { item.unitRows.forEach(function (_, index) { var totals = target(item, index); if (totals.boxQty || totals.unitQty) { var k = draftKey(mode, item, index); drafts[k] = Object.assign({}, drafts[k] || {}, {stale: true}); } }); }); }); }
+  function markStale() {
+    Object.keys(drafts).forEach(function (key) { drafts[key].stale = true; });
+  }
   function saveUncertain(stored) {
     return Object.assign(new Error(stored ? '저장 결과를 확인하지 못했습니다. 저장 결과 확인을 누르면 같은 요청으로 다시 확인합니다.' :
       '저장 결과를 확인하지 못했습니다. 다시 저장하기 전에 시트에서 변경 여부를 확인해 주세요.'), {code: 'SAVE_UNCERTAIN'});
@@ -6467,15 +6507,15 @@ var LocationApp = (function () {
     return result;
   }
   function itemRows(item, mode) { return item.unitRows.map(function (_, index) { return pendingRow(item, index, mode); }); }
-  function outgoingAllocations(item, index, row, state) {
-    try { return operationFor('out', item, index, row, target(item, index)).allocations; }
-    catch (error) {
-      if (error.code === 'INSUFFICIENT_LOCATION_STOCK') return automaticOutgoingAllocations(state, target(item, index)).allocations;
-      if (error.code !== 'ALLOCATION_REQUIRED' && error.code !== 'CONFLICT') throw error;
-      var d = drafts[draftKey('out', item, index)];
-      if (d && !d.stale && d.rowKey === draftRowKey(row) && d.revision === state.revision && d.operation && d.operation.kind === 'out') return clone(d.operation.allocations);
-      return [];
-    }
+  function retryOutgoingAllocations(item, indexes) {
+    if (entryLocked() || picking) fail('위치 선택 또는 저장을 마친 뒤 수량을 바꿔 주세요.');
+    indexes.forEach(function (index) {
+      var row = pendingRow(item, index, 'out'), state = operationState(row), totals = target(item, index);
+      var plan = outgoingPlan(item, index, row, state, totals);
+      var shortage = outgoingShortages(outgoingStock(state), totals, row);
+      if (plan.needsReview && !shortage.length) delete drafts[draftKey('out', item, index)];
+    });
+    decoratePending('out');
   }
   function setOutgoingLocation(id, index, locationId, kind, value) {
     if (entryLocked() || picking) fail('위치 선택 또는 저장을 마친 뒤 수량을 바꿔 주세요.');
@@ -6489,7 +6529,8 @@ var LocationApp = (function () {
     if (!location) fail('출고 위치가 변경되었습니다. 현재 보관 위치를 다시 확인해 주세요.', 'INVALID_LOCATION');
     var capped = Math.min(nextQuantity, location[kind]);
     if (capped !== nextQuantity) showToast(C.viewLabel(location, layout) + '의 보유 수량인 ' + capped + '개로 맞췄습니다.', 'warn');
-    var allocations = outgoingAllocations(item, index, row, state), selected = allocations.find(function (entry) { return entry.locationId === locationId; });
+    var allocations = outgoingPlan(item, index, row, state, target(item, index)).allocations;
+    var selected = allocations.find(function (entry) { return entry.locationId === locationId; });
     if (!selected) { selected = {locationId: locationId, boxQty: 0, unitQty: 0}; allocations.push(selected); }
     selected[kind] = capped;
     saveOutgoingAllocations(item, index, row, state, allocations);
@@ -6498,12 +6539,14 @@ var LocationApp = (function () {
   function setOutgoingTotal(item, index, kind, value) {
     if (entryLocked() || picking) fail('위치 선택 또는 저장을 마친 뒤 수량을 바꿔 주세요.');
     var row = pendingRow(item, index, 'out'), state = operationState(row);
-    var stock = state.locations.reduce(function (sum, loc) { return sum + (loc.orphan ? 0 : loc[kind]); }, 0);
+    var stock = outgoingStock(state)[kind];
     var requested = count(value), capped = Math.min(requested, stock);
     if (capped !== requested) showToast('출고 가능한 재고인 ' + capped + '개로 맞췄습니다.', 'warn');
     var totals = {boxQty: 0, unitQty: 0}; totals[kind] = capped;
     var entries = new Map();
-    outgoingAllocations(item, index, row, state).forEach(function (entry) {
+    var requestedTotals = target(item, index);
+    var plan = outgoingPlan(item, index, row, state, requestedTotals);
+    plan.allocations.forEach(function (entry) {
       entries.set(entry.locationId, Object.assign({}, entry, {[kind]: 0}));
     });
     automaticOutgoingAllocations(state, totals).allocations.forEach(function (entry) {
@@ -6512,19 +6555,23 @@ var LocationApp = (function () {
       else entries.set(entry.locationId, entry);
     });
     var draft = drafts[draftKey('out', item, index)], otherKind = kind === 'boxQty' ? 'unitQty' : 'boxQty';
-    var keepOther = draft && !draft.stale && draft.operation && draft.operation.allocations.some(function (entry) { return entry[otherKind] > 0; });
-    saveOutgoingAllocations(item, index, row, state, Array.from(entries.values()), !keepOther);
+    var keepOther = draft && plan.allocations.some(function (entry) { return entry[otherKind] > 0; });
+    requestedTotals[kind] = capped;
+    saveOutgoingAllocations(item, index, row, state, Array.from(entries.values()), keepOther ? null : requestedTotals);
     return capped;
   }
-  function saveOutgoingAllocations(item, index, row, state, allocations, automatic) {
+  function saveOutgoingAllocations(item, index, row, state, allocations, automaticTotals) {
     allocations = allocations.filter(function (entry) { return entry.boxQty || entry.unitQty; });
-    var totals = allocations.reduce(function (sum, entry) { sum.boxQty += entry.boxQty; sum.unitQty += entry.unitQty; return sum; }, {boxQty: 0, unitQty: 0});
-    var operation = {kind: 'out', totals: totals, allocations: allocations};
-    if (totals.boxQty || totals.unitQty) C.applyOperation(state, operation, layout);
+    var totals = automaticTotals || allocations.reduce(function (sum, entry) { sum.boxQty += entry.boxQty; sum.unitQty += entry.unitQty; return sum; }, {boxQty: 0, unitQty: 0});
     var focusedId = document.activeElement && document.activeElement.id;
     item.unitRows[index].qty = totals.boxQty; if (index === looseUnitIndex(item)) item.extraUnits = totals.unitQty;
-    if (!automatic && (totals.boxQty || totals.unitQty)) setDraft('out', item, index, row, operation, allocations.length === 1 ? allocations[0].locationId : null);
-    else delete drafts[draftKey('out', item, index)];
+    var key = draftKey('out', item, index);
+    if (!automaticTotals && (totals.boxQty || totals.unitQty)) {
+      var operation = {kind: 'out', totals: totals, allocations: allocations};
+      var selectedId = allocations.length === 1 ? allocations[0].locationId : null;
+      if (outgoingAllocationsFit(state, allocations)) setDraft('out', item, index, row, operation, selectedId);
+      else drafts[key] = {rowKey: draftRowKey(row), operation: operation, selectedId: selectedId, stale: true};
+    } else delete drafts[key];
     updateConfirmBar('out'); decoratePending('out');
     var focused = focusedId && document.getElementById(focusedId); if (focused && focused.focus) focused.focus({preventScroll: true});
   }
@@ -7087,9 +7134,11 @@ var LocationApp = (function () {
     return heading;
   }
   function outgoingControls(container, item, index, row, state) {
-    var allocations = outgoingAllocations(item, index, row, state), totals = target(item, index);
-    var sum = allocations.reduce(function (result, entry) { result.boxQty += entry.boxQty; result.unitQty += entry.unitQty; return result; }, {boxQty: 0, unitQty: 0});
-    var looseIndex = looseUnitIndex(item);
+    var totals = target(item, index), plan = outgoingPlan(item, index, row, state, totals);
+    var allocations = plan.allocations, stock = outgoingStock(state), looseIndex = looseUnitIndex(item);
+    function hasQuantityAt(loc, kind) {
+      return loc[kind] > 0 || plan.needsReview && !loc.orphan && allocations.some(function (entry) { return entry.locationId === loc.id && entry[kind] > 0; });
+    }
     function counter(parent, id, spoken, current, stock, set) {
       var group = node('div', 'la-out-counter'), input = node('input', 'qs-val');
       var minus = button('−', function () { return set(Math.max(0, current - 1)); }, 'qs-btn');
@@ -7109,12 +7158,14 @@ var LocationApp = (function () {
       });
     }
     function totalCounter(parent, kind, unitName) {
-      var sources = state.locations.filter(function (loc) { return !loc.orphan && loc[kind] > 0; });
-      if (sources.length < 2) return;
+      var sources = state.locations.filter(function (loc) { return !loc.orphan && hasQuantityAt(loc, kind); });
+      var visible = allocations.reduce(function (sum, entry) {
+        return sources.some(function (loc) { return loc.id === entry.locationId; }) ? sum + entry[kind] : sum;
+      }, 0);
+      if (sources.length < 2 && visible >= totals[kind]) return;
       var line = node('div', 'la-out-quantity-line');
-      var stock = sources.reduce(function (sum, loc) { return sum + loc[kind]; }, 0);
-      line.appendChild(node('span', 'la-note', '위치 선택 없이 출고 · 재고 ' + stock + '개'));
-      counter(line, 'la-out-total-' + item.id + '-' + index + '-' + kind, unitName + ' 전체', totals[kind], stock, function (value) {
+      line.appendChild(node('span', 'la-note', unitName + ' 전체 · 위치 선택 없이 출고 · 재고 ' + stock[kind] + '개'));
+      counter(line, 'la-out-total-' + item.id + '-' + index + '-' + kind, unitName + ' 전체', totals[kind], stock[kind], function (value) {
         return setOutgoingTotal(item, index, kind, value);
       });
       parent.appendChild(line);
@@ -7134,7 +7185,7 @@ var LocationApp = (function () {
         if (kind === 'boxQty' && packSize) heading.appendChild(node('span', 'la-note la-pack-size', packSize));
         unit.appendChild(heading);
         totalCounter(unit, kind, unitName);
-        var available = state.locations.filter(function (loc) { return loc[kind] > 0; });
+        var available = state.locations.filter(function (loc) { return hasQuantityAt(loc, kind); });
         available.forEach(function (loc, locIndex) {
           var line = node('div', 'la-out-location-row');
           var label = C.viewLabel(loc, layout);
@@ -7156,7 +7207,7 @@ var LocationApp = (function () {
     } else {
       totalCounter(container, 'boxQty', row.unitLabel);
       if (index === looseIndex) totalCounter(container, 'unitQty', '기존 낱개');
-      var sources = state.locations.filter(function (loc) { return !loc.orphan && (loc.boxQty > 0 || index === looseIndex && loc.unitQty > 0); });
+      var sources = state.locations.filter(function (loc) { return !loc.orphan && (hasQuantityAt(loc, 'boxQty') || index === looseIndex && hasQuantityAt(loc, 'unitQty')); });
       sources.forEach(function (loc, locIndex) {
         var line = node('div', 'la-out-location-row');
         var heading = locationViewHeading('out', item, index, row, C.locationLabel(loc, layout));
@@ -7164,7 +7215,7 @@ var LocationApp = (function () {
         editUnitButton.setAttribute('aria-label', row.unitLabel + ' 단위 변경'); heading.appendChild(editUnitButton);
         line.appendChild(heading);
         [['boxQty', ''], ['unitQty', '기존 낱개']].forEach(function (pair) {
-          if (pair[0] === 'unitQty' && index !== looseIndex || !loc[pair[0]]) return;
+          if (pair[0] === 'unitQty' && index !== looseIndex || !hasQuantityAt(loc, pair[0])) return;
           var q = node('div', 'la-out-quantity-line'); q.appendChild(node('span', 'la-note', (pair[1] ? pair[1] + ' ' : '') + '재고 ' + loc[pair[0]] + '개'));
           locationCounter(q, loc, locIndex, pair[0], pair[1]); line.appendChild(q);
         });
@@ -7180,8 +7231,21 @@ var LocationApp = (function () {
         container.appendChild(emptyHeading);
       }
     }
-    if (sum.boxQty !== totals.boxQty || sum.unitQty !== totals.unitQty) container.appendChild(node('div', 'la-error', '입력 수량 ' + quantity(totals) + ' · 차감 가능한 수량 ' + quantity(sum) + '. 출고 수량을 확인해 주세요.'));
     if (index !== looseIndex && hasLegacyLoose(row, state.locations)) container.appendChild(node('div', 'la-note la-legacy-loose-notice', '기존 낱개 재고 ' + row.stockUnit + '개가 별도로 남아 있습니다. 보관 위치와 품목 수정에서 확인할 수 있습니다.'));
+    var shortage = outgoingShortages(stock, totals, row);
+    if (shortage.length || plan.needsReview) return {shortage: shortage, index: index, review: plan.needsReview && !shortage.length};
+    if (totals.boxQty || totals.unitQty) container.appendChild(node('div', 'la-draft-status', '배정 완료 · ' + quantity(totals) + ' (확정 전)'));
+  }
+  function showOutgoingIssues(container, item, issues) {
+    if (!issues.length) return;
+    var shortage = issues.flatMap(function (issue) { return issue.shortage; });
+    var review = issues.filter(function (issue) { return issue.review; });
+    var notice = node('div', 'la-allocation la-owned');
+    notice.appendChild(node('div', 'la-error', shortage.length ? shortage.join(' ') : outgoingReviewMessage));
+    if (review.length) notice.appendChild(button('자동으로 다시 배정', function () {
+      return retryOutgoingAllocations(item, review.map(function (issue) { return issue.index; }));
+    }));
+    container.appendChild(notice);
   }
   function inboundAddOptions(item) {
     var panel = document.getElementById('uap-' + item.id);
@@ -7207,7 +7271,7 @@ var LocationApp = (function () {
       var looseInput = document.getElementById('extra-' + item.id), looseAnchor = looseInput && looseInput.parentElement.parentElement;
       if (looseAnchor) { looseAnchor.hidden = false; looseAnchor.removeAttribute('data-la-out-hidden'); looseAnchor.classList.remove('la-out-original-hidden'); }
       decorateInboundSheetSelect(head, item, mode);
-      var positionStrip = null;
+      var positionStrip = null, outgoingIssues = [];
       if (mode === 'in') {
         var addUnitButton = card.querySelector('.unit-add-btn');
         if (addUnitButton && !optionalInboundEnabled()) {
@@ -7247,9 +7311,8 @@ var LocationApp = (function () {
               if (d && d.stale) after.appendChild(node('div', 'la-error', '재고가 변경되었습니다. 입고 위치를 다시 선택해 주세요.'));
             }
           } else {
-            outgoingControls(after, item, index, row, state);
-            if (d && d.operation && d.signature === signature(row, totals) && !d.stale) after.appendChild(node('div', 'la-draft-status', '배정 완료 · ' + quantity(totals) + ' (확정 전)'));
-            else if (d && d.stale) after.appendChild(node('div', 'la-error', '재고가 변경되었습니다. 위치를 다시 선택해 주세요.'));
+            var issue = outgoingControls(after, item, index, row, state);
+            if (issue) outgoingIssues.push(issue);
           }
         } catch (e) {
           if (currentState && currentState.locations.some(function (loc) { return loc.orphan; })) {
@@ -7258,6 +7321,7 @@ var LocationApp = (function () {
           after.appendChild(node('div', 'la-error', message(e)));
         }
       });
+      if (mode === 'out') showOutgoingIssues(units || card, item, outgoingIssues);
     });
     if (mode === 'in') refreshInboundConfirmSummary();
     lockPendingControls();
@@ -7489,7 +7553,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.14.8', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.14.9', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
