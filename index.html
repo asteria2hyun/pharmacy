@@ -4612,7 +4612,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
     var orphanHelp = options.allowOrphanRecovery === true ? '도면에 없는 위치입니다. 실제 보관 위치로 옮겨 위치를 복구하세요.' : '도면 설정에서 렉을 복구하거나 관리자에게 확인하세요.';
     // Validate before opening a modal; corrupt JSON or totals must still fail.
     var states = rows.map(function (row) { return core().normalizeStateForView(row, layout); });
-    var dialog = modal('위치 확인', typeof options.onManage === 'function' ? '보관 위치를 확인하고, 변경이 필요하면 해당 품목의 수정·이동을 선택하세요.' : '조회 전용 · 도면을 눌러도 위치와 재고는 바뀌지 않습니다.');
+    var dialog = modal('위치 확인', typeof options.onManage === 'function' ? '보관 위치를 확인하고, 변경이 필요하면 옮기기를 누르세요.' : '조회 전용 · 도면을 눌러도 위치와 재고는 바뀌지 않습니다.');
     dialog.panel.classList.add('loc-view-dialog');
     function viewRowKey(row) { return row.rowId || [row.sheetName, row.rowIndex, row.name, row.unitLabel].join('|'); }
     function updateViewLayout(next) {
@@ -6628,7 +6628,10 @@ var LocationApp = (function () {
           var row = pendingRow(item, index, 'in'), state = operationState(row);
           var labels = optionalInboundAllocations(optionalInboundPlan(item, index, row, state, totals)).map(optionalAllocationLabel);
           var name = (row.name || '신규 품목') + (item.unitRows.length > 1 ? ' · ' + row.unitLabel : '');
-          if (totals.boxQty || totals.unitQty) planned.appendChild(node('li', '', name + ' ' + quantity(totals) + ' 입고 (' + labels.join(', ') + ')'));
+          if (totals.boxQty || totals.unitQty) {
+            var received = [totals.boxQty ? totals.boxQty + '개' : '', totals.unitQty ? '낱개 ' + totals.unitQty + '개' : ''].filter(Boolean).join(' · ');
+            planned.appendChild(node('li', '', name + ' ' + received + ' 입고 (' + labels.join(', ') + ')'));
+          }
           moves.forEach(function (move) {
             planned.appendChild(node('li', '', name + inboundMoveSummary(state, move, totals[move.quantityKind])));
           });
@@ -7413,7 +7416,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.14.5', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.14.6', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
@@ -7749,6 +7752,7 @@ var LocationApp = (function () {
     list.setAttribute('aria-label', '단위별 지난 자리');
     var shown = node('div'), folded = node('div');
     var settings = node('details', 'la-edit-last-spot-settings');
+    settings.hidden = true;
     settings.open = context.lastSpotsExpanded === true;
     settings.addEventListener('toggle', function () {
       if (settings.isConnected) context.lastSpotsExpanded = settings.open;
@@ -7763,15 +7767,14 @@ var LocationApp = (function () {
       var lookup = lastSpotLookup(row, state, kind, true);
       function describe() {
         var places = rememberedPlaces(row, state, kind);
-        var pending = lookup && lookup.pending;
         var stock = Number(row[kind === 'boxQty' ? 'stockBox' : 'stockUnit'] || 0);
         // A stocked product can expose a loose-unit setting even before it uses loose stock.
         var unusedLoose = kind === 'unitQty' && !explicitPackSize(row) && Number(row.stockBox || 0) > 0;
         var placeText = places.length ? C.viewLabel(places[0], layout) : '없음';
-        title.textContent = unit + ' · 지난 자리 ' + (pending ? '불러오는 중' : placeText);
-        changeButton.disabled = !!pending || entryLocked();
-        clearButton.disabled = !!pending || !places.length || entryLocked();
-        var target = !pending && (places.length || !stock && !unusedLoose) ? shown : folded;
+        title.textContent = unit + ' · 지난 자리 ' + placeText;
+        changeButton.disabled = entryLocked();
+        clearButton.disabled = !places.length || entryLocked();
+        var target = places.length || !stock && !unusedLoose ? shown : folded;
         if (entry.parentElement !== target) {
           var next = kind === 'boxQty' && target.querySelector('[data-last-spot-kind="unitQty"]');
           target.insertBefore(entry, next || null);
@@ -7782,8 +7785,9 @@ var LocationApp = (function () {
       clearButton = button('지우기', function () { return editProductLastSpot(modal, kind, true); });
       changeButton.setAttribute('aria-label', unit + ' 지난 자리 변경');
       clearButton.setAttribute('aria-label', unit + ' 지난 자리 지우기');
-      entry.append(title, changeButton, clearButton); describe();
-      if (lookup && lookup.pending) lookup.result.then(function () { if (entry.isConnected) describe(); });
+      entry.append(title, changeButton, clearButton);
+      if (lookup && lookup.pending) lookup.result.then(function () { if (list.isConnected) describe(); });
+      else describe();
     });
     context.section.appendChild(list);
   }
