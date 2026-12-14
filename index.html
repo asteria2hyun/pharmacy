@@ -7593,7 +7593,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.14.12', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.15.1', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
@@ -7738,7 +7738,7 @@ var LocationApp = (function () {
     var modal = document.getElementById('prod-edit-modal'), stock = document.getElementById('edit-stockbox');
     if (!modal || !stock || !stock.parentElement || !stock.parentElement.parentElement) return;
     var section = node('section', 'la-edit-location'); section.setAttribute('aria-label', '수정 중인 단위의 보관 위치');
-    modal._laEditContext = {endpoint: sheetUrl, target: identity(row), row: clone(row), section: section, shownBox: String(row.stockBox || 0), shownUnit: String(row.stockUnit || 0), nested: false, quantityConflict: false, notice: ''};
+    modal._laEditContext = {endpoint: sheetUrl, target: identity(row), row: clone(row), section: section, shownBox: String(row.stockBox || 0), shownUnit: String(row.stockUnit || 0), shownMemo: modal.querySelector('#edit-memo').value, nested: false, quantityConflict: false, notice: ''};
     stock.parentElement.parentElement.after(section);
     renderEditLocation(modal, row);
   }
@@ -7761,6 +7761,13 @@ var LocationApp = (function () {
     } else if (changed) {
       context.quantityConflict = true;
       context.notice = '재고가 변경되었습니다. 입력한 수량은 보관했습니다. 현재 재고 수량을 적용한 뒤 필요한 수량을 다시 입력해 주세요.';
+    }
+    if (row.sharedProductRow) {
+      var memo = modal.querySelector('#edit-memo');
+      if (memo && memo.value === context.shownMemo) {
+        memo.value = row.memo || '';
+        context.shownMemo = memo.value;
+      }
     }
     context.row = clone(row); context.target = identity(row); editTarget = identity(row);
     renderEditLocation(modal, row);
@@ -7969,7 +7976,7 @@ var LocationApp = (function () {
     modal._laEditContext.section.appendChild(section);
   }
   function updateUntypedProductFields(modal, before, after) {
-    [['edit-name','name'], ['edit-barcode','barcode'], ['edit-unit','unitLabel'], ['edit-memo','memo']].forEach(function (pair) {
+    [['edit-name','name'], ['edit-barcode','barcode'], ['edit-unit','unitLabel']].forEach(function (pair) {
       var input = modal.querySelector('#' + pair[0]);
       if (input && input.value === String(before[pair[1]] || '')) input.value = String(after[pair[1]] || '');
     });
@@ -8190,7 +8197,9 @@ var LocationApp = (function () {
         if (context.quantityConflict) fail('현재 재고 수량을 확인한 뒤 저장해 주세요.', 'CONFLICT');
       }
       function value(id) { return document.getElementById(id).value.trim(); }
-      var metadata = {name: value('edit-name'), barcode: value('edit-barcode'), unitLabel: value('edit-unit'), memo: value('edit-memo')}; if (!metadata.name) fail('상품명을 입력하세요.');
+      var metadata = {name: value('edit-name'), barcode: value('edit-barcode'), unitLabel: value('edit-unit')};
+      if (!metadata.name) fail('상품명을 입력하세요.');
+      if (!p.sharedProductRow || !context || context.shownMemo !== editModal.querySelector('#edit-memo').value) metadata.memo = value('edit-memo');
       var transfer;
       if (inventoryBarcode(metadata.barcode) !== inventoryBarcode(p.barcode)) transfer = await verifyNewBarcode(metadata.barcode, p);
       var totals = {boxQty: count(value('edit-stockbox')), unitQty: count(value('edit-stockunit'))};
