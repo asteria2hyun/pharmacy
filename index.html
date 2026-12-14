@@ -313,7 +313,6 @@ button.loc-shelf{cursor:pointer}.loc-shelf-occupied{background:#f5f3ff;border-co
 
 /* Map/picker captions and draft-only layout validation. */
 .loc-map>.loc-floor-zone-caption{position:absolute;z-index:1;display:block;border-radius:3px;background:rgba(248,250,252,.93);padding:2px;pointer-events:none;line-height:1.2;overflow-wrap:anywhere;word-break:keep-all}
-.loc-map>.loc-floor-zone-caption-fallback{opacity:.75}
 .loc-map>.loc-floor-pin:disabled{opacity:1;cursor:default}
 
 /* The exterior lanes surround an independent interior coordinate system. */
@@ -674,17 +673,19 @@ button.loc-shelf{cursor:pointer}.loc-shelf-occupied{background:#f5f3ff;border-co
   z-index: 4;
   width: max-content;
   text-align: left;
+  overflow: hidden;
 }
 
-.loc-map > .loc-floor-pin {
-  margin-top: var(--loc-pin-caption-offset, 0px);
+.loc-map > .loc-floor-pin-in-zone {
+  transform: none;
+  padding: 0;
+  min-width: 0;
+  min-height: 0;
+  box-shadow: none;
 }
-
-.loc-map > .loc-floor-pin.loc-floor-pin-near-caption {
-  width: 25px;
-  height: 30px;
-  border-color: rgba(255, 255, 255, .7);
-}
+.loc-map > .loc-floor-pin-in-zone.loc-floor-pin-active { box-shadow: inset 0 0 0 2px #bfdbfe; }
+.loc-map > .loc-floor-pin-in-zone.loc-assignment-new,
+.loc-map > .loc-floor-pin-in-zone:focus-visible { outline-offset: -2px; }
 /* location-release-styles:end */
 .loc-editor-map-caption{font-size:11px;color:#475569;text-align:center;margin-bottom:4px}
 .loc-editor-map{min-height:0;width:100%;height:min(48dvh,480px);aspect-ratio:auto;overflow:visible}
@@ -3978,7 +3979,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       area.style.left = (zone.x * 100) + '%'; area.style.top = (zone.y * 100) + '%';
       area.style.width = (zone.width * 100) + '%'; area.style.height = (zone.height * 100) + '%';
       caption.style.left = (zone.x * 100) + '%'; caption.style.top = (zone.y * 100) + '%';
-      room.append(area, caption); zoneCaptions.push({zone: zone, caption: caption});
+      caption.title = zone.label;
+      room.append(area, caption); zoneCaptions.push({zone: zone, area: area, caption: caption, pins: []});
     });
     var clearance = mapHydrantClearance(fixtures);
     if (clearance) room.appendChild(clearance);
@@ -4049,6 +4051,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       pin.setAttribute('aria-label', (options.pinNumbers ? number + '번 핀 ' : '') + label(loc, layout) + (options.readOnly ? ' 위치 보기' : ' 선택'));
       if (outdoor) { pin.style.setProperty('--loc-pin-x', (loc.x * 100) + '%'); pin.style.setProperty('--loc-pin-y', (loc.y * 100) + '%'); }
       else { pin.style.left = (loc.x * 100) + '%'; pin.style.top = (loc.y * 100) + '%'; }
+      if (loc.type === 'floor') {
+        var zoneEntry = zoneCaptions.filter(function (entry) {
+          var zone = entry.zone;
+          return loc.x >= zone.x && loc.x <= zone.x + zone.width && loc.y >= zone.y && loc.y <= zone.y + zone.height;
+        }).sort(function (a, b) {
+          return a.zone.width * a.zone.height - b.zone.width * b.zone.height || a.zone.id.localeCompare(b.zone.id);
+        })[0];
+        if (zoneEntry) {
+          pin.classList.add('loc-floor-pin-in-zone');
+          zoneEntry.pins.push({pin: pin, x: loc.x, y: loc.y});
+        }
+      }
       pin.title = label(loc, layout);
       if (options.ignorePins || options.locked) { pin.disabled = true; pin.setAttribute('aria-disabled', 'true'); }
       markAssignmentPosition(pin, matches);
@@ -4073,47 +4087,106 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
           right: rect.right - bounds.left - paddingX + margin, bottom: rect.bottom - bounds.top - paddingY + margin};
       }
       function overlaps(a, b) { return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top; }
-      var captionRects = zoneCaptions.map(function (entry) {
-        var zone = entry.zone, caption = entry.caption;
-        caption.style.maxWidth = Math.min(room.clientWidth, Math.max(zone.width * room.clientWidth - 4, 44)) + 'px';
-        var size = caption.getBoundingClientRect();
-        caption.style.left = Math.min(room.clientWidth - size.width, zone.x * room.clientWidth + 2) + 'px';
-        caption.style.top = Math.min(room.clientHeight - size.height, zone.y * room.clientHeight + 2) + 'px';
-        return roomRect(caption, 2);
-      });
-      if (captionRects.length) {
-        var pins = Array.from(room.querySelectorAll('.loc-floor-pin'));
-        var fixed = Array.from(room.querySelectorAll('.loc-rack, .loc-map-fixture'), function (node) { return roomRect(node, 2); });
-        pins.forEach(function (pin) {
-          pin.style.removeProperty('--loc-pin-caption-offset');
-          pin.classList.remove('loc-floor-pin-near-caption');
+      zoneCaptions.forEach(function (entry) {
+        var outer = roomRect(entry.area, 0), caption = entry.caption;
+        var zoneWidth = outer.right - outer.left, zoneHeight = outer.bottom - outer.top;
+        if (!zoneWidth || !zoneHeight) return;
+        var inset = Math.min(1, zoneWidth / 8, zoneHeight / 8);
+        var area = {left: outer.left + inset, right: outer.right - inset, top: outer.top + inset, bottom: outer.bottom - inset};
+        var width = area.right - area.left, height = area.bottom - area.top;
+        var captionHeight = height * (entry.pins.length ? .55 : 1);
+        caption.style.maxWidth = width + 'px';
+        caption.style.maxHeight = captionHeight + 'px';
+        var captionFont = Math.min(11, captionHeight / 1.5);
+        caption.style.fontSize = captionFont + 'px';
+        caption.style.padding = Math.min(2, captionHeight / 6, width / 6) + 'px';
+        caption.style.left = area.left + 'px';
+        caption.style.top = area.top + 'px';
+        for (var attempt = 0; attempt < 5 && caption.scrollHeight > caption.clientHeight + 1; attempt++) {
+          captionFont *= .85;
+          caption.style.fontSize = captionFont + 'px';
+        }
+        if (!entry.pins.length) return;
+
+        var pins = entry.pins.map(function (item) {
+          item.pin.style.removeProperty('width'); item.pin.style.removeProperty('height');
+          var size = item.pin.getBoundingClientRect();
+          return {pin: item.pin, x: item.x * room.clientWidth, y: item.y * room.clientHeight, width: size.width, height: size.height};
         });
-        var pinRects = pins.map(function (pin) { return roomRect(pin, 2); });
-        pins.forEach(function (pin, index) {
-          var marker = pinRects[index];
-          var touched = captionRects.filter(function (caption) { return overlaps(marker, caption); });
-          if (!touched.length) return;
-          var shift = Math.ceil(Math.max.apply(null, touched.map(function (caption) { return caption.bottom; })) - marker.top);
-          var obstacles = captionRects.concat(fixed, pinRects.filter(function (_, other) { return other !== index; }));
-          function place(bounds, offset) {
-            var shifted = {left: bounds.left, right: bounds.right, top: bounds.top + offset, bottom: bounds.bottom + offset};
-            if (shifted.top < 0 || shifted.bottom > room.clientHeight || obstacles.some(function (area) { return overlaps(shifted, area); })) return false;
-            // Offset only the displayed marker. The same saved point and pin button are used.
-            pin.style.setProperty('--loc-pin-caption-offset', offset + 'px');
-            pinRects[index] = shifted;
-            return true;
-          }
-          if (!place(marker, shift)) {
-            pin.classList.add('loc-floor-pin-near-caption');
-            var compact = roomRect(pin, 2);
-            pinRects[index] = compact;
-            if (!place(compact, 0)) {
-              var above = Math.floor(Math.min.apply(null, touched.map(function (caption) { return caption.top; })) - compact.bottom);
-              place(compact, above);
+        function rect(left, top, w, h) { return {left: left, top: top, right: left + w, bottom: top + h}; }
+        function clamp(value, low, high) { return Math.max(low, Math.min(value, high)); }
+        function pack(title, compact, allowBesideTitle) {
+          var placed = [];
+          for (var item of pins) {
+            var w = compact ? 18 : item.width, h = compact ? 22 : item.height;
+            var occupied = [title].concat(placed);
+            var isFree = function (candidate) {
+              return candidate.left >= area.left && candidate.right <= area.right && candidate.top >= area.top && candidate.bottom <= area.bottom &&
+                !occupied.some(function (other) { return overlaps(candidate, other); });
+            };
+            var atPoint = rect(item.x - w / 2, item.y - h / 2, w, h);
+            if (isFree(atPoint)) { placed.push(atPoint); continue; }
+            if (item.y > title.bottom) {
+              // Keep the center over the saved point when a smaller marker fits there.
+              var centeredWidth = Math.min(18, w, 2 * (item.x - area.left), 2 * (area.right - item.x));
+              var centeredHeight = Math.min(22, h, 2 * (item.y - title.bottom - .25), 2 * (area.bottom - item.y));
+              var centered = rect(item.x - centeredWidth / 2, item.y - centeredHeight / 2, centeredWidth, centeredHeight);
+              if (centeredWidth >= 12 && centeredHeight >= 10 && isFree(centered)) { placed.push(centered); continue; }
             }
+            if (w > width || h > height) return null;
+            var xs = [atPoint.left, area.left, area.right - w];
+            var ys = [atPoint.top, title.bottom, area.bottom - h];
+            occupied.forEach(function (other) { xs.push(other.left - w, other.right); ys.push(other.bottom, other.top - h); });
+            var best = null, bestDistance = Infinity;
+            xs.forEach(function (left) {
+              left = clamp(left, area.left, area.right - w);
+              ys.forEach(function (top) {
+                top = clamp(top, area.top, area.bottom - h);
+                if (!allowBesideTitle && top < title.bottom && overlaps(atPoint, title)) return;
+                var candidate = rect(left, top, w, h);
+                var distance = (left - atPoint.left) ** 2 + (top - atPoint.top) ** 2;
+                if (distance < bestDistance && isFree(candidate)) { best = candidate; bestDistance = distance; }
+              });
+            });
+            if (!best) return null;
+            placed.push(best);
           }
+          return placed;
+        }
+        var title = roomRect(caption, 0);
+        var placements = pack(title, false, false) || pack(title, true, false);
+        if (!placements) {
+          caption.style.left = (area.right - (title.right - title.left)) + 'px';
+          title = roomRect(caption, 0);
+          placements = pack(title, true, true);
+        }
+        if (!placements) {
+          // Divide the space below the name when a crowded or narrow zone needs smaller markers.
+          var freeHeight = area.bottom - title.bottom;
+          var columns = Math.min(pins.length, Math.max(1, Math.ceil(Math.sqrt(pins.length * width / freeHeight))));
+          var cellWidth = width / columns, cellHeight = freeHeight / Math.ceil(pins.length / columns);
+          var markerWidth = Math.min(18, cellWidth * .9), markerHeight = Math.min(22, cellHeight * .9);
+          var slots = pins.map(function (_, index) {
+            return rect(area.left + (index % columns + .5) * cellWidth - markerWidth / 2,
+              title.bottom + (Math.floor(index / columns) + .5) * cellHeight - markerHeight / 2, markerWidth, markerHeight);
+          });
+          placements = pins.map(function (item) {
+            slots.sort(function (a, b) {
+              function distance(slot) { return (slot.left + markerWidth / 2 - item.x) ** 2 + (slot.top + markerHeight / 2 - item.y) ** 2; }
+              return distance(a) - distance(b);
+            });
+            return slots.shift();
+          });
+        }
+        pins.forEach(function (item, index) {
+          var placement = placements[index], w = placement.right - placement.left, h = placement.bottom - placement.top;
+          // Only the button moves. Selection still returns the original location object and coordinates.
+          item.pin.style.left = placement.left + 'px'; item.pin.style.top = placement.top + 'px';
+          item.pin.style.width = w + 'px'; item.pin.style.height = h + 'px';
+          item.pin.style.borderWidth = Math.min(2, w / 8, h / 8) + 'px';
+          item.pin.style.fontSize = Math.min(13, w / (item.pin.textContent.length + 1), h * .6) + 'px';
         });
-      }
+      });
       outdoorNodes.forEach(function (entry) {
         var zoneBounds = entry.area.getBoundingClientRect(), captionBounds = entry.caption.getBoundingClientRect();
         var horizontal = entry.area.parentElement.classList.contains('loc-outdoor-lane-top') || entry.area.parentElement.classList.contains('loc-outdoor-lane-bottom');
@@ -7244,7 +7317,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.14.2', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.14.3', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
