@@ -5888,7 +5888,7 @@ var LocationApp = (function () {
     };
     return U[method](options);
   }
-  var previousLocationsRequests = Object.create(null), lastSpotLookups = new Map(), showUnassignedOnly = false;
+  var previousLocationsRequests = Object.create(null), lastSpotLookups = new Map(), inboundSpotChecks = new WeakMap(), showUnassignedOnly = false;
   var original = { jsonp: jsonpFetch, load: loadAllProducts, pending: renderPending, products: renderProducts, dashboard: renderDashboard,
     history: renderHistory, commit: commitAll, cancel: cancelHistory, openEdit: openProdEdit,
     saveEdit: saveProdEdit, addUnit: addUnit, memo: saveMemo, editUnit: editUnit };
@@ -6340,7 +6340,8 @@ var LocationApp = (function () {
       if (kind) url += '&quantityKind=' + encodeURIComponent(kind);
       previousLocationsRequests[cacheKey] = Promise.resolve().then(function () { return jsonpFetch(url); });
     }
-    return previousLocationsRequests[cacheKey].then(function (data) {
+    var request = previousLocationsRequests[cacheKey];
+    return request.then(function (data) {
       if (sheetUrl !== endpoint || layout.revision !== layoutRevision || !data || !data.success || data.revision !== revision || data.layoutRevision !== layoutRevision) throw new Error('STALE_LOCATION_HISTORY');
       var returned = data.row || {}, current = resolve(Object.assign({}, expected), row.name);
       if (!current || JSON.stringify(identity(current)) !== JSON.stringify(expected) || operationState(current).revision !== revision ||
@@ -6359,8 +6360,8 @@ var LocationApp = (function () {
       var note = hasCurrentLocation ? '이전 보관 위치입니다. 이번에 놓을 위치를 직접 선택해 주세요.' : locations.length ? '이전 보관 위치가 현재 도면에 없습니다. 이번에 놓을 위치를 선택해 주세요.' : '이전 보관 위치 기록이 없습니다. 도면에서 선택해 주세요.';
       return {locations: locations, lastSpots: data.lastSpots, note: note};
     }).catch(function () {
-      delete previousLocationsRequests[cacheKey];
-      return {locations: [], note: '이전 보관 위치를 불러오지 못했습니다. 도면에서 선택해 주세요.'};
+      if (previousLocationsRequests[cacheKey] === request) delete previousLocationsRequests[cacheKey];
+      return {failed: true, locations: [], note: '이전 보관 위치를 불러오지 못했습니다. 도면에서 선택해 주세요.'};
     });
   }
   function storedLastSpots(state, kind) {
@@ -6371,12 +6372,14 @@ var LocationApp = (function () {
         Number(row[kind === 'boxQty' ? 'stockBox' : 'stockUnit'] || 0)) return null;
     var key = previousLocationsKey(row, state, kind), lookup = lastSpotLookups.get(key);
     if (lookup || !start) return lookup || null;
-    lookup = {places: null, pending: true};
+    lookup = {places: null, pending: true, failed: false};
     lastSpotLookups.set(key, lookup);
     lookup.result = previousLocationsFor(row, state, kind).then(function (result) {
       var supplied = result.lastSpots && result.lastSpots[kind];
       lookup.places = Array.isArray(supplied) ? supplied : result.locations;
       lookup.pending = false;
+      lookup.failed = result.failed === true;
+      if (lookup.failed && lastSpotLookups.get(key) === lookup) lastSpotLookups.delete(key);
       return lookup.places;
     });
     return lookup;
@@ -6528,10 +6531,10 @@ var LocationApp = (function () {
   function optionalPlacementNeedsReview(draft, row, state) {
     return inboundKinds.some(function (kind) { return inboundUnitNeedsReview(draft, row, state, kind); });
   }
-  function defaultInboundPlace(row, state, current, kind) {
+  function defaultInboundPlace(row, state, current, kind, failedLookup) {
     var candidates = current.filter(function (loc) { return loc[kind] > 0; });
     if (candidates.length) return {location: candidates.length === 1 ? candidates[0] : null};
-    if (!lastSpotsEnabled()) return {};
+    if (!lastSpotsEnabled() || failedLookup) return {};
     var remembered = rememberedPlaces(row, state, kind)[0];
     if (remembered) return isUsableInboundLocation(remembered) ? {location: remembered, remembered: true} : {missingLastSpot: true};
     if (kind === 'unitQty') {
@@ -6550,8 +6553,10 @@ var LocationApp = (function () {
     var remaining = clone(totals || target(item, index));
     inboundKinds.forEach(function (kind) {
       var choice = saved && saved[kind], blocked = inboundUnitNeedsReview(draft, row, state, kind);
-      var packageMove = kind === 'unitQty' && !current.some(function (loc) { return loc.unitQty > 0; }) && choices.boxQty.relocate;
-      var proposal = !choice && !blocked ? (packageMove ? {location: packageMove, recommended: true} : defaultInboundPlace(row, state, current, kind)) : {};
+      var lookup = !choice && inboundSpotLookup(item, index, row, state, kind, false);
+      var failedLookup = lookup && lookup.failed;
+      var packageMove = !failedLookup && kind === 'unitQty' && !current.some(function (loc) { return loc.unitQty > 0; }) && choices.boxQty.relocate;
+      var proposal = !choice && !blocked ? (packageMove ? {location: packageMove, recommended: true} : defaultInboundPlace(row, state, current, kind, failedLookup)) : {};
       var defaultPlace = proposal.location;
       var entries = choice && !blocked ? clone(choice.entries) : defaultPlace ? [{location: descriptor(defaultPlace), qty: 0}] : [];
       var automatic = choice && !blocked ? choice.automatic : !!defaultPlace;
@@ -6565,12 +6570,23 @@ var LocationApp = (function () {
     });
     return {lines: Array.from(lines.values()), choices: choices, remaining: remaining};
   }
+  function inboundSpotLookup(item, index, row, state, kind, start) {
+    var unit = item.unitRows[index], checks = inboundSpotChecks.get(unit), cached = lastSpotLookup(row, state, kind, false);
+    var scope = previousLocationsKey(row, state, kind), attempt = checks && checks[kind];
+    // Keep this card's failed attempt so confirming never waits on an automatic retry.
+    var lookup = cached || (attempt && attempt.scope === scope ? attempt.lookup : lastSpotLookup(row, state, kind, start));
+    if (start && lookup && (!attempt || attempt.lookup !== lookup)) {
+      if (!checks) { checks = {}; inboundSpotChecks.set(unit, checks); }
+      checks[kind] = {scope: scope, lookup: lookup};
+    }
+    return lookup;
+  }
   function inboundSpotLookups(item, index, row, state, kinds) {
     var planned = drafts[draftKey('in', item, index)];
     var choices = planned && planned.rowKey === draftRowKey(row) && planned.optionalInbound;
     var requested = kinds.filter(function (kind) { return !choices || !choices[kind]; });
     if (requested.indexOf('unitQty') >= 0 && requested.indexOf('boxQty') < 0 && !rememberedPlaces(row, state, 'unitQty').length) requested.push('boxQty');
-    return requested.map(function (kind) { return lastSpotLookup(row, state, kind, true); })
+    return requested.map(function (kind) { return inboundSpotLookup(item, index, row, state, kind, true); })
       .filter(function (lookup) { return lookup && lookup.pending; }).map(function (lookup) { return lookup.result; });
   }
   async function waitForInboundSpots() {
@@ -6834,6 +6850,8 @@ var LocationApp = (function () {
       return draft && draft.optionalInbound && draft.optionalInbound[kind];
     }
     if (optional && (mode !== 'in' || !autoInboundLocation || choiceWasSet())) return;
+    var lookup = optional && inboundSpotLookup(item, index, row, state, kind, false);
+    if (lookup && lookup.failed) return;
     if ((!optional && state.locations.some(function (loc) { return !loc.orphan; })) || index !== (Number(item.selectedUnit) || 0) || lines.some(function (line) { return line.location; }) || entryLocked() || picking || autoScheduled) return;
     if (!newInboundCanAutoChoose(item, index, row)) return;
     var unit = item.unitRows[index]; if (!newUnitIds.has(unit)) newUnitIds.set(unit, uuid());
@@ -7416,7 +7434,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.14.6', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.14.7', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
@@ -7751,6 +7769,16 @@ var LocationApp = (function () {
     var list = node('div', 'la-edit-last-spots');
     list.setAttribute('aria-label', '단위별 지난 자리');
     var shown = node('div'), folded = node('div');
+    var units = [];
+    var loading = node('div', 'la-note', '지난 자리 확인 중…');
+    loading.setAttribute('role', 'status');
+    var failure = node('div', 'la-edit-last-spot la-edit-last-spot-failure');
+    var failureText = node('span', 'la-note', '지난 자리를 불러오지 못했습니다');
+    failureText.setAttribute('role', 'status');
+    failure.append(failureText, button('다시 시도', function () {
+      units.filter(function (unit) { return unit.lookup && unit.lookup.failed; }).forEach(function (unit) { unit.load(); });
+      refreshStatus();
+    }));
     var settings = node('details', 'la-edit-last-spot-settings');
     settings.hidden = true;
     settings.open = context.lastSpotsExpanded === true;
@@ -7759,36 +7787,55 @@ var LocationApp = (function () {
     });
     settings.append(node('summary', 'la-note', '지난 자리 설정 ›'), folded);
     list.append(shown, settings);
+    function refreshStatus() {
+      var pending = units.some(function (unit) { return unit.lookup && unit.lookup.pending; });
+      var failed = units.some(function (unit) { return unit.lookup && unit.lookup.failed; });
+      if (failed) { if (!failure.parentNode) list.insertBefore(failure, shown); }
+      else failure.remove();
+      if (pending) { if (!loading.parentNode) list.prepend(loading); }
+      else loading.remove();
+      settings.hidden = pending || !folded.children.length;
+    }
     kinds.forEach(function (kind) {
       var entry = node('div', 'la-edit-last-spot');
       entry.setAttribute('data-last-spot-kind', kind);
       var unit = kind === 'boxQty' ? (row.unitLabel || '묶음') : '낱개';
       var title = node('span', 'la-note'), changeButton, clearButton;
-      var lookup = lastSpotLookup(row, state, kind, true);
+      var lane = {lookup: null, load: load};
       function describe() {
-        var places = rememberedPlaces(row, state, kind);
+        var failed = lane.lookup && lane.lookup.failed;
+        var places = failed ? [] : rememberedPlaces(row, state, kind);
         var stock = Number(row[kind === 'boxQty' ? 'stockBox' : 'stockUnit'] || 0);
         // A stocked product can expose a loose-unit setting even before it uses loose stock.
         var unusedLoose = kind === 'unitQty' && !explicitPackSize(row) && Number(row.stockBox || 0) > 0;
         var placeText = places.length ? C.viewLabel(places[0], layout) : '없음';
-        title.textContent = unit + ' · 지난 자리 ' + placeText;
+        title.textContent = failed ? unit : unit + ' · 지난 자리 ' + placeText;
         changeButton.disabled = entryLocked();
         clearButton.disabled = !places.length || entryLocked();
-        var target = places.length || !stock && !unusedLoose ? shown : folded;
+        var target = failed || places.length || !stock && !unusedLoose ? shown : folded;
         if (entry.parentElement !== target) {
           var next = kind === 'boxQty' && target.querySelector('[data-last-spot-kind="unitQty"]');
           target.insertBefore(entry, next || null);
         }
-        settings.hidden = !folded.children.length;
+      }
+      function load() {
+        var lookup = lastSpotLookup(row, state, kind, true);
+        lane.lookup = lookup;
+        if (lookup && lookup.pending) {
+          lookup.result.then(function () {
+            if (list.isConnected && lane.lookup === lookup) { describe(); refreshStatus(); }
+          });
+        } else describe();
       }
       changeButton = button('변경', function () { return editProductLastSpot(modal, kind, false); });
       clearButton = button('지우기', function () { return editProductLastSpot(modal, kind, true); });
       changeButton.setAttribute('aria-label', unit + ' 지난 자리 변경');
       clearButton.setAttribute('aria-label', unit + ' 지난 자리 지우기');
       entry.append(title, changeButton, clearButton);
-      if (lookup && lookup.pending) lookup.result.then(function () { if (list.isConnected) describe(); });
-      else describe();
+      units.push(lane);
+      load();
     });
+    refreshStatus();
     context.section.appendChild(list);
   }
   function renderEditLocation(modal, row) {
