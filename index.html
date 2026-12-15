@@ -68,6 +68,9 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);min-height:1
 .sd-name{font-size:13px;font-weight:600}
 .sd-bc{font-family:var(--mono);font-size:10px;color:var(--text3);margin-top:2px}
 .sd-empty{padding:12px;text-align:center;font-size:12px;color:var(--text3)}
+.sd-register{display:block;width:100%;min-height:44px;padding:9px 12px;border:0;border-top:1px solid var(--border);background:var(--surface);color:var(--accent);font:inherit;font-size:12px;font-weight:700;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+.sd-register:hover{background:var(--accent-bg)}
+.sd-register:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 
 /* Lookup */
 .lookup-status{display:none;align-items:center;gap:8px;padding:10px 14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:12px;font-size:12px;color:var(--text2)}
@@ -431,6 +434,7 @@ button.loc-shelf{cursor:pointer}.loc-shelf-occupied{background:#f5f3ff;border-co
 .la-in-quantity-line{margin-top:0}.la-in-quantity-line+.la-in-quantity-line{border-top:1px solid var(--border,#dce3ec);padding-top:5px;margin-top:5px}
 .la-in-quantity-description{min-width:0}.la-in-quantity-heading{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:12px;line-height:1.5}
 .la-in-quantity-name,.la-in-quantity-place{overflow-wrap:anywhere}.la-in-quantity-place{margin-bottom:3px}
+.la-in-unit-name-input{min-width:0;width:100%;padding:3px 4px;border:1px solid var(--border);border-radius:5px;background:var(--surface);color:var(--text);font:inherit;font-size:16px}
 .la-in-add-places{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.la-in-add-places>.la-note{flex-basis:100%}
 .la-edit-location{margin:0 0 16px;padding:11px;border:1px solid var(--border,#dce3ec);border-radius:10px;background:var(--surface2,#f5f7fa)}.la-edit-location>.la-current{margin:5px 0 0}.la-edit-location .la-item-tools{padding:7px 0}.la-edit-location>.la-error{margin:6px 0}.la-edit-location>.la-button{margin-top:7px}.la-edit-location button:disabled{opacity:.5;cursor:default}
 .la-legacy-loose-hidden{display:none!important}.la-single-count-edit{grid-template-columns:1fr!important}.la-legacy-loose-notice{flex-basis:100%;color:var(--text2,#536277)}
@@ -1171,11 +1175,26 @@ function goMode(m) {
 // ═══════════════════════════════════════
 // 검색창
 // ═══════════════════════════════════════
+function tidyInventoryName(name) {
+  return String(name || '').trim().replace(/\s+/g, ' ');
+}
+
+function exactInventoryName(name, rows = allSheetProducts) {
+  const key = tidyInventoryName(name).toLowerCase();
+  return rows.filter(row => tidyInventoryName(row.name).toLowerCase() === key);
+}
+
+function clearInventorySearch(m) {
+  document.getElementById('sdrop-'+m).classList.remove('open');
+  document.getElementById('search-'+m).value = '';
+}
+
 function onSearch(m, query) {
   const drop = document.getElementById('sdrop-'+m);
   searchCursor[m] = -1;
   if (!query.trim()) { drop.classList.remove('open'); return; }
-  const q = query.toLowerCase().trim();
+  const nameQuery = m === 'in' ? tidyInventoryName(query) : query.trim();
+  const q = nameQuery.toLowerCase();
 
   // 검색 소스: 시트캐시 + 백데이터 합치기
   const allSources = [
@@ -1193,7 +1212,7 @@ function onSearch(m, query) {
 
   // 검색 - 점수 기반 정렬
   const scored = unique.map(p => {
-    const name = p.name.toLowerCase();
+    const name = (m === 'in' ? tidyInventoryName(p.name) : p.name).toLowerCase();
     let score = 0;
     if (name === q) score = 100;
     else if (name.startsWith(q)) score = 80;
@@ -1205,19 +1224,22 @@ function onSearch(m, query) {
     .sort((a, b) => b.score - a.score)
     .slice(0, 12);
 
-  if (!scored.length) {
-    drop.innerHTML = '<div class="sd-empty">검색 결과 없음</div>';
-    drop.classList.add('open');
-    return;
-  }
-
-  drop.innerHTML = scored.map((p, i) => `
+  drop.innerHTML = scored.length ? scored.map((p, i) => `
     <div class="sd-item" id="sdi-${m}-${i}"
       onclick="selectFromSearch('${m}','${esc(p.barcode||'')}','${esc(p.name)}')"
       data-touch="selectFromSearch('${m}','${esc(p.barcode||'')}','${esc(p.name)}')">
       <div class="sd-name">${escHtml(p.name)}</div>
       <div class="sd-bc">${p.barcode||'바코드없음'}</div>
-    </div>`).join('');
+    </div>`).join('') : '<div class="sd-empty">검색 결과 없음</div>';
+  if (m === 'in' && !exactInventoryName(nameQuery).length && !scored.some(p => p.score === 100)) {
+    const register = document.createElement('button');
+    register.type = 'button';
+    register.className = 'sd-register';
+    register.id = 'sdi-in-' + scored.length;
+    register.textContent = '‘' + nameQuery + '’ 바코드 없이 새 품목 등록';
+    register.addEventListener('click', () => LocationApp.registerBarcodelessInbound(nameQuery));
+    drop.appendChild(register);
+  }
   drop.dataset.count = scored.length;
   drop.dataset.items = JSON.stringify(scored);
   drop.classList.add('open');
@@ -1225,20 +1247,26 @@ function onSearch(m, query) {
 
 function onSearchKey(m, e) {
   const drop = document.getElementById('sdrop-'+m);
-  if (!drop.classList.contains('open')) return;
-  const count = parseInt(drop.dataset.count||0);
+  if (!drop.classList.contains('open') || e.isComposing || e.keyCode === 229) return;
+  const count = Number(drop.dataset.count || 0);
+  const register = m === 'in' && drop.querySelector('.sd-register');
+  const options = count + (register ? 1 : 0);
   let cur = searchCursor[m];
   if (e.key === 'ArrowDown') {
     e.preventDefault();
-    cur = Math.min(cur+1, count-1);
+    cur = Math.min(cur+1, options-1);
   } else if (e.key === 'ArrowUp') {
     e.preventDefault();
-    cur = Math.max(cur-1, 0);
+    cur = options ? Math.max(cur-1, 0) : -1;
   } else if (e.key === 'Enter') {
     e.preventDefault();
-    if (cur >= 0) {
+    if (register && (cur === count || !count)) {
+      register.click();
+    } else if (cur >= 0) {
       const items = JSON.parse(drop.dataset.items||'[]');
       if (items[cur]) selectFromSearch(m, items[cur].barcode||'', items[cur].name);
+    } else if (m === 'in' && exactInventoryName(e.target.value).length) {
+      LocationApp.registerBarcodelessInbound(e.target.value);
     }
     return;
   } else if (e.key === 'Escape') {
@@ -1246,7 +1274,7 @@ function onSearchKey(m, e) {
   } else return;
   searchCursor[m] = cur;
   // 하이라이트
-  for (let i=0; i<count; i++) {
+  for (let i=0; i<options; i++) {
     const el = document.getElementById(`sdi-${m}-${i}`);
     if (el) el.style.background = i===cur ? 'var(--accent-bg)' : '';
   }
@@ -1254,9 +1282,11 @@ function onSearchKey(m, e) {
 }
 
 function selectFromSearch(m, barcode, name) {
-  // 검색창 닫기
-  document.getElementById('sdrop-'+m).classList.remove('open');
-  document.getElementById('search-'+m).value = '';
+  const query = document.getElementById('search-'+m).value;
+  if (m === 'in' && tidyInventoryName(query).toLowerCase() === tidyInventoryName(name).toLowerCase() && exactInventoryName(query).length) {
+    return LocationApp.registerBarcodelessInbound(query);
+  }
+  clearInventorySearch(m);
   // 바코드 있으면 바코드로 스캔, 없으면 이름으로 직접 추가
   if (barcode) {
     addScan(barcode, m);
@@ -1575,6 +1605,13 @@ function addPendingInventoryProduct(group, scannedCode, mode, initialQty = 0) {
   showToast('📊 시트에서 찾음', 'ok');
 }
 
+function newPendingInventoryItem(barcode, name, source = 'new') {
+  lastPendingScanId = Math.max(Date.now(), lastPendingScanId + 1);
+  return {id:lastPendingScanId, barcode, name, memo:'', source, isNew:source === 'new',
+    unitRows:[{rowIndex:null, unitLabel:'묶음', display:'묶음', qty:1, unitQty:1, stockBox:0, stockUnit:0}],
+    selectedUnit:0, extraUnits:0, stockUnit:0, showAddPanel:false, showLinkPanel:false};
+}
+
 async function chooseScannedInventoryProduct(groups, barcode) {
   if (groups.length < 2) return groups[0];
   if (barcodePickerOpen) return null;
@@ -1644,17 +1681,14 @@ async function addScan(rawBarcode, m) {
     }
     const localMatch = backData[barcode] || backData[rawBarcode];
     const name = localMatch ? localMatch.name : '';
-    lastPendingScanId = Math.max(Date.now(), lastPendingScanId + 1);
-    list.unshift({id:lastPendingScanId, barcode, name, memo:'', source:name ? 'local-file' : 'new', isNew:!name,
-      unitRows:[{rowIndex:null, unitLabel:'묶음', display:'묶음', qty:1, unitQty:1, stockBox:0, stockUnit:0}],
-      selectedUnit:0, extraUnits:0, stockUnit:0, showAddPanel:false, showLinkPanel:false});
+    list.unshift(newPendingInventoryItem(barcode, name, name ? 'local-file' : 'new'));
     renderPending(m);
     showToast(name ? '📁 백데이터에서 찾음' : '🆕 신규 상품', name ? 'ok' : 'warn');
   } finally { loading.classList.remove('show'); }
 }
 
-async function addScanByName(name, m) {
-  const groups = inventoryProductGroups(allSheetProducts.filter(row => row.name === name));
+async function addScanByName(name, m, matches = allSheetProducts.filter(row => row.name === name)) {
+  const groups = inventoryProductGroups(matches);
   if (groups.length) {
     const selected = await chooseScannedInventoryProduct(groups, '');
     if (selected) addPendingInventoryProduct(selected, '', m, selected.rows[0].barcode ? 0 : 1);
@@ -1663,12 +1697,7 @@ async function addScanByName(name, m) {
   const list = m === 'in' ? pendingIn : pendingOut;
   const existing = list.find(item => item.name === name && item.source !== 'sheet');
   if (existing && existing.unitRows[existing.selectedUnit]) existing.unitRows[existing.selectedUnit].qty++;
-  else {
-    lastPendingScanId = Math.max(Date.now(), lastPendingScanId + 1);
-    list.unshift({id:lastPendingScanId, barcode:'', name, memo:'', source:'search', isNew:false,
-      unitRows:[{rowIndex:null, unitLabel:'묶음', display:'묶음', qty:1, unitQty:1, stockBox:0, stockUnit:0}],
-      selectedUnit:0, extraUnits:0, stockUnit:0, showAddPanel:false, showLinkPanel:false});
-  }
+  else list.unshift(newPendingInventoryItem('', name, 'search'));
   renderPending(m);
   showToast(name + ' 추가됨', 'ok');
 }
@@ -1771,10 +1800,10 @@ function renderPending(m) {
             ? `<div style="position:relative">
                 <input class="pi-name-input" id="name-${item.id}" placeholder="상품명 입력 (기존 상품 자동검색)" value="${escHtml(item.name)}"
                   oninput="onNewItemSearch('${m}','${String(item.id).replace(".","_")}',this.value)"
-                  onchange="updateName('${m}','${item.id}',this.value)"
+                  onchange="updateName('${m}','${item.id}',this.value)"${item.nameOnlyRegistration ? ' maxlength="160"' : ''}
                   autocomplete="off">
                 <div id="new-drop-${String(item.id).replace('.','_')}" style="display:none;position:absolute;left:0;right:0;top:100%;background:white;border:1px solid var(--border);border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.1);z-index:100;max-height:180px;overflow-y:auto">
-                  <div style="padding:6px 10px;font-size:10px;color:var(--text3);border-bottom:1px solid var(--border)">기존 상품 선택 시 바코드 연결 / 미선택 시 신규 추가</div>
+                  <div style="padding:6px 10px;font-size:10px;color:var(--text3);border-bottom:1px solid var(--border)">${newItemSearchHint(item)}</div>
                 </div>
               </div>`
             : `<div style="display:flex;align-items:center;gap:6px">
@@ -1915,6 +1944,11 @@ async function saveMemo(m,id){
   }
 }
 // 신규 상품 입력 시 기존 상품 드롭다운 검색
+function newItemSearchHint(item) {
+  return item.nameOnlyRegistration ? '기존 상품 선택 시 해당 품목으로 변경 / 미선택 시 신규 추가' :
+    '기존 상품 선택 시 바코드 연결 / 미선택 시 신규 추가';
+}
+
 function onNewItemSearch(m, id, query) {
   const l = m==='in'?pendingIn:pendingOut;
   const item = l.find(x=>String(x.id)===String(id));
@@ -1931,7 +1965,7 @@ function onNewItemSearch(m, id, query) {
     p.name && p.name.toLowerCase().includes(q)
   ).slice(0, 20);
 
-  const header = '<div style="padding:6px 10px;font-size:10px;color:var(--text3);border-bottom:1px solid var(--border)">기존 상품 선택 시 바코드 연결 / 미선택 시 신규 추가</div>';
+  const header = '<div style="padding:6px 10px;font-size:10px;color:var(--text3);border-bottom:1px solid var(--border)">' + newItemSearchHint(item) + '</div>';
 
   if (!results.length) {
     drop.innerHTML = header + '<div style="padding:8px 10px;font-size:12px;color:var(--text3)">검색 결과 없음 — 새 상품으로 추가됩니다</div>';
@@ -5973,8 +6007,12 @@ var LocationApp = (function () {
     select.addEventListener('change', function () { item.locationSheetName = select.value; decoratePending(mode); });
     head.appendChild(select);
   }
+  function resolvePendingUnit(item, unit) {
+    if (item.isNew && !unit.rowIndex && !rowId(unit)) return null;
+    return resolve(unit, String(item.name || ''));
+  }
   function pendingRow(item, index, mode) {
-    var u = item.unitRows[index], p = resolve(u, String(item.name || ''));
+    var u = item.unitRows[index], p = resolvePendingUnit(item, u);
     if (p) return p;
     if (u.rowIndex || u.rowId) fail('품목 행을 찾지 못했습니다. 목록을 새로고침한 뒤 다시 선택해 주세요.', 'ROW_NOT_FOUND');
     if (mode === 'out') fail('등록되지 않은 품목은 출고할 수 없습니다.');
@@ -5982,7 +6020,16 @@ var LocationApp = (function () {
     var anchor = u.packageAnchor;
     if (anchor && u.packageEndpoint !== sheetUrl) fail('시트 연결이 바뀌었습니다. 품목을 다시 선택해 주세요.', 'ENDPOINT_CHANGED');
     return {isNew: true, clientDraftId: newUnitIds.get(u), packageAnchor: anchor, sheetName: anchor ? anchor.sheetName : selectedSheet(item), rowIndex: null,
-      name: anchor ? anchor.name : String(item.name || '').trim(), barcode: anchor ? anchor.barcode : item.barcode || '', unitLabel: u.unitLabel || '묶음', memo: item.memo || '', stockBox: 0, stockUnit: 0};
+      name: anchor ? anchor.name : item.nameOnlyRegistration ? tidyInventoryName(item.name) : String(item.name || '').trim(),
+      barcode: anchor ? anchor.barcode : item.barcode || '', unitLabel: u.unitLabel || '묶음', memo: item.memo || '', stockBox: 0, stockUnit: 0};
+  }
+  function validateNewInboundRow(item, row) {
+    if (!item.isNew || !row.isNew || row.packageAnchor) return;
+    var name = tidyInventoryName(row.name), unit = row.unitLabel.trim();
+    if (!name || name.length > 160) fail('상품명을 1~160자로 입력해 주세요.');
+    if (exactInventoryName(name).some(function (p) { return String(p.unitLabel || '묶음').trim() === unit; })) {
+      fail(name + ' · ' + unit + ' 단위가 이미 있습니다. 상품명에서 기존 품목을 선택해 주세요.', 'DUPLICATE_PRODUCT');
+    }
   }
   function automaticOutgoingAllocations(state, totals) {
     var sources = state.locations.filter(function (loc) { return !loc.orphan; });
@@ -6182,6 +6229,7 @@ var LocationApp = (function () {
         var hasQuantity = !!(totals.boxQty || totals.unitQty);
         if (!hasQuantity && !relocations.length) return;
         var row = pendingRow(item, index, mode); validateInboundSheet(row);
+        if (mode === 'in') validateNewInboundRow(item, row);
         if (reviewAnchorFor(row)) fail(item.name + ': 시트 확인 필요', 'INVENTORY_REVIEW_REQUIRED');
         var rowKey = key(row); if (seen.has(rowKey)) fail('같은 품목 행이 두 번 선택되었습니다. 하나로 합쳐서 저장해 주세요.'); seen.add(rowKey);
         var op = operationFor(mode, item, index, row, totals);
@@ -6426,7 +6474,7 @@ var LocationApp = (function () {
   function syncPending() {
     ['in', 'out'].forEach(function (mode) { list(mode).forEach(function (item) {
       var looseIndex = looseUnitIndex(item);
-      item.unitRows.forEach(function (unit, index) { try { var p = resolve(unit, item.name); if (p) { unit.stockBox = p.stockBox; unit.stockUnit = p.stockUnit; if (index === looseIndex) item.stockUnit = p.stockUnit; } } catch (_) {} });
+      item.unitRows.forEach(function (unit, index) { try { var p = resolvePendingUnit(item, unit); if (p) { unit.stockBox = p.stockBox; unit.stockUnit = p.stockUnit; if (index === looseIndex) item.stockUnit = p.stockUnit; } } catch (_) {} });
     }); });
   }
   function setDraft(mode, item, index, row, op, selectedId) {
@@ -7071,8 +7119,16 @@ var LocationApp = (function () {
       var unit = node('div', 'la-in-unit'); unit.setAttribute('data-quantity-kind', kind);
       var total = node('div', 'la-in-total-row'), rowEl = node('div', 'la-in-quantity-line la-out-quantity-line');
       var description = node('div', 'la-in-quantity-description'), heading = node('div', 'la-in-quantity-heading');
-      var name = node('strong', 'la-in-quantity-name', unitName); name.title = unitName; heading.appendChild(name);
-      if (kind === 'boxQty' || row.mergedLoose === true) {
+      var inlineUnit = kind === 'boxQty' && index === 0 && item.isNew && item.nameOnlyRegistration;
+      if (inlineUnit) {
+        var unitNameInput = node('input', 'la-in-unit-name-input');
+        unitNameInput.type = 'text'; unitNameInput.value = unitName; unitNameInput.autocomplete = 'off';
+        unitNameInput.setAttribute('aria-label', '포장 단위');
+        heading.appendChild(unitNameInput);
+      } else {
+        var name = node('strong', 'la-in-quantity-name', unitName); name.title = unitName; heading.appendChild(name);
+      }
+      if (!inlineUnit && (kind === 'boxQty' || row.mergedLoose === true)) {
         var edit = button('변경', function () {
           return kind === 'boxQty' ? editUnitSafe('in', item.id, index) : editPackSize('in', item.id, index);
         }, 'la-in-unit-edit la-out-unit-edit');
@@ -7097,7 +7153,22 @@ var LocationApp = (function () {
       chevron.setAttribute('aria-hidden', 'true'); position.append(text, chevron);
       rowEl.append(description, position, group); total.appendChild(rowEl);
       unit.appendChild(total); container.appendChild(unit);
-      controls.push({kind: kind, unitName: unitName, input: input, position: position, text: text});
+      var control = {kind: kind, unitName: unitName, input: input, position: position, text: text};
+      controls.push(control);
+      if (inlineUnit) unitNameInput.addEventListener('change', function () {
+        var current = pendingRow(item, index, 'in'), unitRow = item.unitRows[index];
+        var draft = drafts[draftKey('in', item, index)], oldKey = draftRowKey(current);
+        var label = unitNameInput.value.trim() || '묶음', parsed = parseUnit(label);
+        unitNameInput.value = label;
+        unitRow.unitLabel = label; unitRow.display = parsed.display; unitRow.unitQty = parsed.qty;
+        current.unitLabel = label;
+        if (draft && draft.rowKey === oldKey) draft.rowKey = draftRowKey(current);
+        control.unitName = label;
+        input.setAttribute('aria-label', label + ' 입고 수량');
+        minus.setAttribute('aria-label', label + ' 입고 수량 1개 줄이기');
+        plus.setAttribute('aria-label', label + ' 입고 수량 1개 늘리기');
+        drawValues(optionalInboundPlan(item, index, current, state, target(item, index)), true, true);
+      });
     });
     container.appendChild(relocationNotes);
     if (state.locations.some(function (loc) { return loc.orphan; })) container.appendChild(button('도면에 없는 위치 확인', function () { return view([row]); }, 'la-button'));
@@ -7661,7 +7732,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.15.4', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.15.5', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
@@ -7748,19 +7819,25 @@ var LocationApp = (function () {
       var locationCapable = await ensureWriteCapability();
       var hasNewPackage = mode === 'in' && pendingIn.some(function (item) { return item.unitRows.some(function (unit) { return unit.packageAnchor && count(unit.qty) > 0; }); });
       if (hasNewPackage && (!locationCapable || !deferredPackageUnit)) fail('연결된 시트에서 새 포장 단위를 함께 저장할 수 없습니다. 시트 연결을 확인해 주세요.', 'CAPABILITY_UNAVAILABLE');
+      var hasBarcodelessRegistration = mode === 'in' && pendingIn.some(function (item) {
+        return item.isNew && item.nameOnlyRegistration && item.unitRows.some(function (_, index) { return hasPendingAction('in', item, index); });
+      });
       if (!locationCapable) {
+        if (hasBarcodelessRegistration) fail('바코드 없는 새 품목을 저장할 수 있도록 시트 연결을 확인해 주세요.', 'CAPABILITY_UNAVAILABLE');
         if (mode === 'in') pendingIn.forEach(function (item) {
           item.unitRows.forEach(function (unit, index) {
             if (unit.rowIndex || unit.rowId) return;
             var quantity = target(item, index);
             if (!quantity.boxQty && !quantity.unitQty) return;
             var row = pendingRow(item, index, mode);
-            if (row.isNew) { validateInboundSheet(row); unit.sheetName = row.sheetName; }
+            if (row.isNew) { validateInboundSheet(row); validateNewInboundRow(item, row); unit.sheetName = row.sheetName; }
           });
         });
         return await original.commit(mode);
       }
       var endpoint = sheetUrl;
+      if (hasBarcodelessRegistration) await refresh();
+      if (sheetUrl !== endpoint) fail('시트 연결이 바뀌었습니다. 품목을 다시 확인해 주세요.', 'ENDPOINT_CHANGED');
       var pending = list(mode).filter(function (item) { return item.unitRows.some(function (_, index) { return hasPendingAction(mode, item, index); }); });
       var blocked = pending.filter(function (item) { return pendingSheetReview(mode, item, true); });
       var allowed = pending.filter(function (item) { return blocked.indexOf(item) < 0; });
@@ -8461,6 +8538,36 @@ var LocationApp = (function () {
     else toast('재고와 보관 위치를 불러오지 못했습니다. 다시 시도해 주세요.');
     return false;
   }
+  async function registerBarcodelessInbound(query) {
+    var name = tidyInventoryName(query), search = document.getElementById('search-in');
+    if (mode !== 'in' || !name || !search) return;
+    if (name.length > 160) return toast('상품명을 1~160자로 입력해 주세요.');
+    if (entryLocked()) return toast('저장 결과를 먼저 확인해 주세요.');
+    if (!scanDisplayReady() && !await waitForScanDisplay('in')) return;
+    if (mode !== 'in' || tidyInventoryName(search.value) !== name || entryLocked()) return;
+
+    var matches = exactInventoryName(name);
+    if (matches.length) {
+      if (!confirm('이미 있는 품목입니다. 이 품목으로 담을까요?')) return;
+      clearInventorySearch('in');
+      return addScanByName(matches[0].name, 'in', matches);
+    }
+    var item = pendingIn.find(function (draft) {
+      return draft.isNew && !draft.barcode && tidyInventoryName(draft.name).toLowerCase() === name.toLowerCase();
+    });
+    if (item) item.unitRows[0].qty++;
+    else {
+      item = newPendingInventoryItem('', name);
+      item.nameOnlyRegistration = true;
+      pendingIn.unshift(item);
+    }
+    clearInventorySearch('in');
+    renderPending('in');
+    var card = document.getElementById('pi-' + item.id);
+    var unitInput = card && card.querySelector('.la-in-unit-name-input');
+    if (unitInput) { unitInput.focus(); unitInput.select(); }
+    showToast('바코드 없는 새 품목 · 입고 확정 시 저장됩니다', 'ok');
+  }
   async function scanProduct(raw) {
     var code = String(raw || '').trim(), input = document.getElementById('prod-search');
     if (!code || !input || mode !== 'prod') return;
@@ -8500,7 +8607,7 @@ var LocationApp = (function () {
   decorateReleaseInfo();
   hydrateDisplayCache();
   setTimeout(renderOutbox, 0);
-  return Object.freeze({buildTransaction: buildTransaction, scanProduct: scanProduct,
+  return Object.freeze({buildTransaction: buildTransaction, scanProduct: scanProduct, registerBarcodelessInbound: registerBarcodelessInbound,
     changeProductBarcode: function (request) { return submit(Object.assign({requestId: uuid()}, request), {suppressSaveToast: true}); }, refresh: refresh, manage: manage, view: view, retry: retry, allocate: choose, setOutgoingLocation: setOutgoingLocation, editWarehouseLayout: editWarehouseLayout,
     state: function () { return {enabled: enabled, checked: checked, layout: clone(layout), locationCapabilities: clone(locationCapabilities), drafts: clone(drafts), outbox: outbox ? clone(outbox) : null, busy: busy, locationHistory: clone(locationHistory)}; }});
 })();
