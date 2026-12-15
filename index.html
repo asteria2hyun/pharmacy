@@ -145,6 +145,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);min-height:1
 .confirm-bar{position:sticky;bottom:82px;left:0;right:0;background:var(--surface);border-top:1px solid var(--border);padding:12px 16px;display:none;max-width:480px;margin:0 auto;z-index:90}
 .confirm-bar.show{display:block}
 .cb-summary{font-size:12px;color:var(--text2);margin-bottom:10px}
+#cb-in-summary{font-size:clamp(10px,3.05vw,12px)}
 .cb-btn{width:100%;padding:14px;border:none;border-radius:var(--radius);font-family:var(--sans);font-size:15px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;transition:all .18s}
 .cb-btn:active{transform:scale(.98)}
 .cb-btn.in{background:var(--in);color:white}
@@ -451,7 +452,6 @@ button.loc-shelf{cursor:pointer}.loc-shelf-occupied{background:#f5f3ff;border-co
 .la-inbound-completion .la-button{flex:none;min-height:44px;font-weight:700;white-space:nowrap}
 .la-inbound-completion-close{flex:none;min-width:32px;min-height:44px;border:0;border-radius:6px;background:transparent;color:var(--text2,#536277);font:inherit;font-size:20px;cursor:pointer}
 .la-in-total-row{padding:8px 10px;border-radius:10px;background:var(--surface2,#f5f7fb)}
-.la-in-confirm-summary{margin:5px 0 0;padding-left:17px;max-height:104px;overflow:auto;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
 .la-auto-inbound-setting{display:flex;align-items:center;gap:9px;margin-top:12px;padding:12px 14px;border:1px solid var(--border,#dce3ec);border-radius:10px;background:var(--surface,#fff);font-size:13px;color:var(--text,#1e293b);cursor:pointer}
 .la-auto-inbound-setting input{width:18px;height:18px;accent-color:var(--accent,#743ce8);flex:none}
 
@@ -6764,17 +6764,10 @@ var LocationApp = (function () {
     kind = kind || 'boxQty';
     saveOptionalInboundChoice(item, index, row, state, kind, {entries: [{location: descriptor(place), qty: target(item, index)[kind]}], automatic: true});
   }
-  function optionalAllocationLabel(line) {
-    var parts = [];
-    if (line.boxQty) parts.push(line.boxQty + '개');
-    if (line.unitQty) parts.push('낱개 ' + line.unitQty + '개');
-    return C.locationLabel(line.location, layout) + ' ' + parts.join(' · ');
-  }
   function refreshInboundConfirmSummary() {
     var bar = document.getElementById('cb-in-summary');
     if (!bar || !optionalInboundEnabled()) return;
     var receiptItems = 0, movementItems = 0;
-    var planned = node('ul', 'la-in-confirm-summary'); planned.id = 'la-in-confirm-summary'; planned.setAttribute('aria-label', '확정할 입고 상세');
     list('in').forEach(function (item) {
       var receipt = false, movement = false;
       item.unitRows.forEach(function (_, index) {
@@ -6782,17 +6775,6 @@ var LocationApp = (function () {
           var totals = target(item, index), moves = plannedInboundRelocations(item, index);
           receipt = receipt || !!(totals.boxQty || totals.unitQty);
           movement = movement || !!moves.length;
-          if (!totals.boxQty && !totals.unitQty && !moves.length) return;
-          var row = pendingRow(item, index, 'in'), state = operationState(row);
-          var labels = optionalInboundAllocations(optionalInboundPlan(item, index, row, state, totals)).map(optionalAllocationLabel);
-          var name = (row.name || '신규 품목') + (item.unitRows.length > 1 ? ' · ' + row.unitLabel : '');
-          if (totals.boxQty || totals.unitQty) {
-            var received = [totals.boxQty ? totals.boxQty + '개' : '', totals.unitQty ? '낱개 ' + totals.unitQty + '개' : ''].filter(Boolean).join(' · ');
-            planned.appendChild(node('li', '', name + ' ' + received + ' 입고 (' + labels.join(', ') + ')'));
-          }
-          moves.forEach(function (move) {
-            planned.appendChild(node('li', '', name + inboundMoveSummary(state, move, totals[move.quantityKind])));
-          });
         } catch (_) {} // The card shows validation details for this row.
       });
       if (receipt) receiptItems++;
@@ -6802,7 +6784,6 @@ var LocationApp = (function () {
     if (receiptItems) counts.push('입고 ' + receiptItems + '개 품목');
     if (movementItems) counts.push('위치 이동 ' + movementItems + '개 품목');
     bar.replaceChildren(counts.length ? counts.join(' · ') + ' 처리 예정' : '처리 예정 품목 없음');
-    if (planned.children.length) bar.appendChild(planned);
     refreshSheetReviewCount('in');
   }
   function inboundMoveSummary(state, move, incoming) {
@@ -7415,7 +7396,6 @@ var LocationApp = (function () {
     document.querySelectorAll('[data-la-out-hidden]').forEach(function (element) { element.hidden = false; element.removeAttribute('data-la-out-hidden'); element.classList.remove('la-out-original-hidden'); });
     var settings = document.getElementById('la-layout-settings'); if (settings) settings.remove();
     var automatic = document.getElementById('la-auto-inbound-setting'); if (automatic) automatic.remove();
-    var summary = document.getElementById('la-in-confirm-summary'); if (summary) summary.remove();
   }
   function lockPendingControls() {
     var locked = entryLocked();
@@ -7671,7 +7651,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.15.2', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.15.3', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
