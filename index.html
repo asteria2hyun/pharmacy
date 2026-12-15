@@ -6003,6 +6003,82 @@ var LocationApp = (function () {
       return location && !location.orphan && location.boxQty >= entry.boxQty && location.unitQty >= entry.unitQty;
     });
   }
+  function followOutgoingMove(draft, operation, state, totals) {
+    var pending = draft.operation;
+    if (!pending || pending.totals.boxQty !== totals.boxQty || pending.totals.unitQty !== totals.unitQty) return null;
+    var byLocation = new Map(pending.allocations.map(function (entry) { return [entry.locationId, clone(entry)]; }));
+    var moved = {boxQty: 0, unitQty: 0};
+    var kinds = ['boxQty', 'unitQty'];
+    operation.from.forEach(function (source) {
+      var allocation = byLocation.get(source.locationId);
+      if (!allocation) return;
+      kinds.forEach(function (kind) {
+        var quantity = Math.min(allocation[kind], source[kind]);
+        allocation[kind] -= quantity;
+        moved[kind] += quantity;
+      });
+    });
+    operation.to.forEach(function (destination) {
+      var id = destination.location.id;
+      var allocation = byLocation.get(id) || {locationId: id, boxQty: 0, unitQty: 0};
+      kinds.forEach(function (kind) {
+        var quantity = Math.min(moved[kind], destination[kind]);
+        allocation[kind] += quantity;
+        moved[kind] -= quantity;
+      });
+      byLocation.set(id, allocation);
+    });
+    var allocations = Array.from(byLocation.values()).filter(function (entry) { return entry.boxQty || entry.unitQty; });
+    if (moved.boxQty || moved.unitQty || !outgoingAllocationsFit(state, allocations)) return null;
+    return allocations;
+  }
+  function reconcileDraftsAfterMove(payload, products) {
+    if (payload.action !== 'locationTransaction') return;
+    var moves = new Map();
+    payload.changes.forEach(function (entry) {
+      var source = entry.row;
+      if (source.isNew || !['assign', 'move'].includes(entry.operation.kind)) return;
+      var updated = products.find(function (row) {
+        if (sheet(row) !== sheet(source)) return false;
+        return rowId(source) ? rowId(row) === rowId(source) : row.rowIndex === source.rowIndex &&
+          row.name === source.name && row.unitLabel === source.unitLabel && (row.barcode || '') === source.barcode;
+      });
+      if (!updated || !updated.locationState || updated.locationState.revision !== entry.expectedRevision + 1 ||
+          updated.stockBox !== entry.expectedStockBox || updated.stockUnit !== entry.expectedStockUnit) return;
+      moves.set(key(source), {entry: entry, updated: updated});
+    });
+    if (!moves.size) return;
+    ['out', 'in'].forEach(function (mode) {
+      list(mode).forEach(function (item) {
+        item.unitRows.forEach(function (_, index) {
+          var draft = drafts[draftKey(mode, item, index)];
+          var move = draft && moves.get(draft.rowKey);
+          if (!move || draft.revision !== move.entry.expectedRevision) return;
+          try {
+            var row = pendingRow(item, index, mode), state = operationState(row);
+            if (key(row) !== key(move.updated) || state.revision !== move.updated.locationState.revision) return;
+            if (mode === 'out') {
+              var totals = target(item, index);
+              var allocations = followOutgoingMove(draft, move.entry.operation, state, totals);
+              if (!allocations) return;
+              draft.rowKey = draftRowKey(row);
+              draft.operation.allocations = allocations;
+              draft.selectedId = allocations.length === 1 ? allocations[0].locationId : null;
+              outgoingPlan(item, index, row, state, totals);
+            } else if (draft.optionalInbound && !draft.stale) {
+              // An explicit receipt destination is independent of the stored stock's position.
+              // A planned move of existing stock still needs to be confirmed again.
+              Object.values(draft.optionalInbound).forEach(function (choice) {
+                if (!choice.stale && !choice.relocate && choice.revision === move.entry.expectedRevision) choice.revision = state.revision;
+              });
+              draft.rowKey = draftRowKey(row);
+              draft.revision = state.revision;
+            }
+          } catch (_) {} // Keep the original draft if its current row cannot be validated.
+        });
+      });
+    });
+  }
   function outgoingStock(state) {
     return state.locations.reduce(function (sum, loc) {
       if (!loc.orphan) { sum.boxQty += loc.boxQty; sum.unitQty += loc.unitQty; }
@@ -6256,7 +6332,9 @@ var LocationApp = (function () {
       if (current.context && current.context.edit) closeSavedProductEdit();
     } catch (_) { failed = true; }
     try {
-      receive(data); mergeProducts(data.products || (data.product ? [data.product] : [])); mergeHistory(data.history);
+      var products = data.products || (data.product ? [data.product] : []);
+      receive(data); mergeProducts(products); mergeHistory(data.history);
+      reconcileDraftsAfterMove(current.payload, products);
       if (current.payload.action === 'reconcileInventoryRow') {
         (data.products || []).forEach(function (row) { sheetReviewRejections.delete(key(row)); });
       }
@@ -7593,7 +7671,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.15.1', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.15.2', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
