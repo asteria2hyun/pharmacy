@@ -625,6 +625,9 @@ button.loc-shelf{cursor:pointer}.loc-shelf-occupied{background:#f5f3ff;border-co
   padding-inline: 2px;
   font-size: 12px;
 }
+.la-out-location-row > .la-out-quantity-line:first-child {
+  margin-top: 0;
+}
 .la-out-unit .la-out-stock-empty .la-out-location-label {
   display: inline-block;
   min-height: 0;
@@ -1789,13 +1792,12 @@ function renderPending(m) {
         <button class="pi-memo-save" onclick="saveMemo('${m}','${item.id}')">저장</button>
       </div>
       <div class="pi-units">
-        <div style="display:flex;justify-content:flex-end;margin-bottom:6px">
+        ${!isOut ? `<div style="display:flex;justify-content:flex-end;margin-bottom:6px">
           <button class="unit-add-btn" onclick="toggleAddPanel('${m}','${item.id}')">+ 단위추가</button>
-        </div>
-        ${addPanelHtml}
+        </div>${addPanelHtml}` : ''}
         ${unitQtyHtml}
       </div>
-      ${extraHtml}
+      ${!isOut || item.stockUnit > 0 || item.extraUnits > 0 ? extraHtml : ''}
     </div>`;
   }).join('');
 }
@@ -7214,6 +7216,9 @@ var LocationApp = (function () {
     }
     if (row.mergedLoose === true && index === looseIndex) {
       inboundKinds.forEach(function (kind) {
+        var available = state.locations.filter(function (loc) { return hasQuantityAt(loc, kind); });
+        if (kind === 'unitQty' && !available.length && !totals.unitQty) return;
+
         var unitName = kind === 'boxQty' ? (row.unitLabel || '묶음') : '낱개';
         var unit = node('section', 'la-out-unit'); unit.setAttribute('data-quantity-kind', kind);
         var heading = node('div', 'la-out-unit-heading');
@@ -7223,20 +7228,25 @@ var LocationApp = (function () {
         }, 'la-out-unit-edit');
         edit.setAttribute('aria-label', kind === 'boxQty' ? unitName + ' 단위 변경' : '낱개 입수 변경');
         heading.appendChild(edit);
-        var packSize = packSizeText(row);
-        if (kind === 'boxQty' && packSize) heading.appendChild(node('span', 'la-note la-pack-size', packSize));
+        function viewButton(label, location) {
+          var locationButton = button(label, function () { return view([row], null, location); }, 'la-out-location-label');
+          locationButton.setAttribute('aria-label', unitName + ' ' + label + ' 보관 위치 보기');
+          return locationButton;
+        }
+        if (available.length === 1) {
+          heading.appendChild(viewButton(C.viewLabel(available[0], layout), available[0]));
+        } else if (available.length > 1) {
+          heading.appendChild(viewButton(C.viewLabel(available[0], layout) + ' 외 ' + (available.length - 1) + '곳'));
+        }
         unit.appendChild(heading);
         totalCounter(unit, kind, unitName);
-        var available = state.locations.filter(function (loc) { return hasQuantityAt(loc, kind); });
         available.forEach(function (loc, locIndex) {
           var line = node('div', 'la-out-location-row');
-          var label = C.viewLabel(loc, layout);
-          var locationButton = button(label, function () { return view([row], null, loc); }, 'la-out-location-label');
-          locationButton.setAttribute('aria-label', unitName + ' ' + label + ' 보관 위치 보기');
+          if (available.length > 1) line.appendChild(viewButton(C.viewLabel(loc, layout), loc));
           var quantityLine = node('div', 'la-out-quantity-line');
           quantityLine.appendChild(node('span', 'la-note', '재고 ' + loc[kind] + '개'));
           if (!loc.orphan) locationCounter(quantityLine, loc, locIndex, kind, '', unitName);
-          line.append(locationButton, quantityLine);
+          line.appendChild(quantityLine);
           unit.appendChild(line);
         });
         if (!available.length) {
@@ -7651,7 +7661,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.15.3', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.15.4', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
