@@ -1879,6 +1879,10 @@ function toggleAddPanel(m,id){
   item.showAddPanel=!item.showAddPanel;
   document.getElementById('uap-'+id)?.classList.toggle('open',item.showAddPanel);
 }
+function pendingSheetIdentity(item, unit) {
+  return {sheetName:unit.sheetName || unit.sheet || '', rowIndex:unit.rowIndex, rowId:unit.rowId,
+    name:item.name, unitLabel:unit.unitLabel, barcode:unit.mainBarcode ?? item.barcode ?? ''};
+}
 async function addUnit(m,id){
   const l=m==='in'?pendingIn:pendingOut;
   const item=l.find(x=>String(x.id)===String(id)); if(!item)return;
@@ -1887,13 +1891,17 @@ async function addUnit(m,id){
   const u=parseUnit(val);
   const newRow={rowIndex:null,unitLabel:val,display:u.display,qty:0,unitQty:u.qty,stockBox:0,stockUnit:0};
   if(sheetUrl&&item.unitRows[0]?.rowIndex){
+    const anchor=pendingSheetIdentity(item,item.unitRows[item.unitRows.length-1]);
     try{
       const res=await fetch(sheetUrl,{method:'POST',headers:{'Content-Type':'text/plain'},
         redirect:'follow',
-        body:JSON.stringify({action:'addUnitRow',barcode:item.barcode,name:item.name,unitLabel:val,afterRowIndex:item.unitRows[item.unitRows.length-1].rowIndex})});
+        body:JSON.stringify({action:'addUnitRow',originalRow:anchor,rowId:anchor.rowId,sheetName:anchor.sheetName,barcode:anchor.barcode,
+          name:item.name,unitLabel:val,afterRowIndex:anchor.rowIndex})});
       const data=await res.json();
-      if(data.success){newRow.rowIndex=data.rowIndex;}
-    }catch(e){}
+      if(!data.success)throw new Error(data.message);
+      newRow.rowIndex=data.rowIndex;newRow.sheetName=data.sheetName||anchor.sheetName;newRow.rowId=data.products?.[0]?.rowId;
+      await loadAllProducts();
+    }catch(e){showToast(e.message||'단위를 저장하지 못했습니다.','err');return;}
   }
   item.unitRows.push(newRow);
   item.selectedUnit=item.unitRows.length-1;
@@ -1910,16 +1918,18 @@ async function editUnit(m,id,ui){
   if(val===null)return;                       // 취소
   const nv=val.trim(); if(!nv){showToast('단위를 입력하세요','err');return;}
   const p=parseUnit(nv);
+  const originalRow=pendingSheetIdentity(item,u);
   u.unitLabel=nv; u.display=p.display; u.unitQty=p.qty;
   renderPending(m);
   // 행 정보가 있으면 시트에 영구 저장(다른 칸은 현재값 그대로 보존)
   if(sheetUrl && u.rowIndex && u.sheetName){
     showToast('단위 저장 중...','');
     try{
-      await fetch(sheetUrl,{method:'POST',headers:{'Content-Type':'text/plain'},redirect:'follow',
-        body:JSON.stringify({action:'updateProduct', sheetName:u.sheetName, rowIndex:u.rowIndex,
+      const response=await fetch(sheetUrl,{method:'POST',headers:{'Content-Type':'text/plain'},redirect:'follow',
+        body:JSON.stringify({action:'updateProduct', originalRow,rowId:u.rowId,sheetName:u.sheetName,rowIndex:u.rowIndex,
           barcode:(u.mainBarcode||item.barcode), name:item.name, unitLabel:nv,
           stockBox:u.stockBox, stockUnit:u.stockUnit, memo:item.memo||''})});
+      const data=await response.json();if(!data.success)throw new Error(data.message);
       showToast('✅ 단위 변경 저장됨','ok');
       loadAllProducts();
     }catch(e){ showToast('저장 실패(이번 건만 적용)','warn'); }
@@ -1933,10 +1943,12 @@ async function saveMemo(m,id){
   const memo=document.getElementById('memo-'+id).value;
   item.memo=memo;
   if(sheetUrl&&item.unitRows[0]?.rowIndex){
+    const originalRow=pendingSheetIdentity(item,item.unitRows[0]);
     try{
-      await fetch(sheetUrl,{method:'POST',headers:{'Content-Type':'text/plain'},
+      const response=await fetch(sheetUrl,{method:'POST',headers:{'Content-Type':'text/plain'},
         redirect:'follow',
-        body:JSON.stringify({action:'updateMemo',rowIndex:item.unitRows[0].rowIndex,memo})});
+        body:JSON.stringify({action:'updateMemo',originalRow,rowId:originalRow.rowId,sheetName:originalRow.sheetName,rowIndex:originalRow.rowIndex,memo})});
+      const data=await response.json();if(!data.success)throw new Error(data.message);
       showToast('📌 참고사항 저장됨','ok');
     }catch(e){showToast('저장 실패','err');}
   } else {
@@ -2648,7 +2660,7 @@ async function saveProdEdit(barcode, name) {
   try{
     if (inventoryBarcode(newBarcode) !== inventoryBarcode(p.barcode)) await verifyNewBarcode(newBarcode, p);
     const res = await fetch(sheetUrl,{method:'POST',headers:{'Content-Type':'text/plain'},
-      body:JSON.stringify({action:'updateProduct',rowIndex:p.rowIndex,
+      body:JSON.stringify({action:'updateProduct',rowIndex:p.rowIndex,rowId:p.rowId,originalRow:pendingSheetIdentity({name:p.name,barcode:p.barcode},p),
         sheetName:p.sheetName||p.sheet||'',
         name:newName,barcode:newBarcode,unitLabel:newUnit,
         stockBox:newStockBox,stockUnit:newStockUnit,memo:newMemo})});
@@ -5758,9 +5770,10 @@ async function saveBarcodeAssociation(target, code) {
   if (row.barcode && otherBarcodeOwners(registry, inventoryBarcode(row.barcode), target.key).length) {
     throw new Error('대상 품목의 대표 바코드도 중복입니다. 바코드 점검에서 먼저 확인해 주세요.');
   }
+  const originalRow=pendingSheetIdentity({name:row.name,barcode:row.barcode},row);
   await postProductBarcodeChange(row.barcode ?
-    {action:'addExtraBarcode', existingBarcode:row.barcode, newBarcode:code} :
-    {action:'setMainBarcode', existingName:row.name, newBarcode:code, rowIndex:row.rowIndex});
+    {action:'addExtraBarcode', originalRow, existingName:row.name, existingBarcode:row.barcode, newBarcode:code} :
+    {action:'setMainBarcode', originalRow, existingName:row.name, newBarcode:code, rowIndex:row.rowIndex});
   return LocationApp.refresh();
 }
 
@@ -5849,7 +5862,7 @@ async function postProductBarcodeChange(payload) {
 var LocationApp = (function () {
   'use strict';
   var C = LocationCore, U = LocationUI, enabled = false, checked = false, deferredPackageUnit = false, locationCapabilities = {};
-  var DEFAULT_INBOUND_SHEET = '창고재고(일반약)', INBOUND_SHEETS = [DEFAULT_INBOUND_SHEET], connectedInventorySheets = null;
+  var DEFAULT_INBOUND_SHEET = '창고재고(일반약)', SPECIALTY_INBOUND_SHEET = '창고재고(전문약)', connectedInventorySheets = null;
   var layout = C.defaultLayout(), drafts = Object.create(null), prompted = Object.create(null);
   var locationHistory = [], busy = false, picking = false, autoScheduled = false, editTarget = null, checkingInboundSpots = false;
   var OUTBOX_KEY = 'phLocationOutbox', outbox = null, outboxCorrupt = false;
@@ -5982,27 +5995,29 @@ var LocationApp = (function () {
     return p;
   }
   function availableInboundSheets() {
-    if (connectedInventorySheets) return INBOUND_SHEETS.filter(function (name) { return connectedInventorySheets.indexOf(name) >= 0; });
+    var supported = locationCapabilities.sortedNewProducts === 1 ? [DEFAULT_INBOUND_SHEET, SPECIALTY_INBOUND_SHEET] : [DEFAULT_INBOUND_SHEET];
+    if (connectedInventorySheets) return supported.filter(function (name) { return connectedInventorySheets.indexOf(name) >= 0; });
     // Older endpoints can omit sheet names, so product rows cannot prove that a sheet is missing.
-    return INBOUND_SHEETS.filter(function (name) { return name === DEFAULT_INBOUND_SHEET || allSheetProducts.some(function (p) { return sheet(p) === name; }); });
+    return supported.filter(function (name) { return name === DEFAULT_INBOUND_SHEET || allSheetProducts.some(function (p) { return sheet(p) === name; }); });
   }
   function selectedSheet(item) {
     var names = availableInboundSheets();
     if (names.indexOf(item.locationSheetName) >= 0) return item.locationSheetName;
     if (names.indexOf(DEFAULT_INBOUND_SHEET) >= 0) return DEFAULT_INBOUND_SHEET;
-    return INBOUND_SHEETS.length === 1 ? names[0] || '' : '';
+    return names.length === 1 ? names[0] : '';
   }
-  function receivingSheetMissingMessage() { return INBOUND_SHEETS[0] + ' 시트를 찾지 못했습니다. 시트 연결을 확인해 주세요'; }
+  function receivingSheetMissingMessage() { return DEFAULT_INBOUND_SHEET + ' 시트를 찾지 못했습니다. 시트 연결을 확인해 주세요'; }
   function validateInboundSheet(row) {
     if (sheet(row)) return;
-    if (row.isNew && !row.packageAnchor && INBOUND_SHEETS.length === 1) fail(receivingSheetMissingMessage(), 'RECEIVING_SHEET_MISSING');
+    if (row.isNew && !row.packageAnchor && !availableInboundSheets().length) fail(receivingSheetMissingMessage(), 'RECEIVING_SHEET_MISSING');
     fail('새 품목을 등록할 재고 시트를 선택해 주세요.');
   }
   function decorateInboundSheetSelect(head, item, mode) {
-    if (mode !== 'in' || INBOUND_SHEETS.length < 2 || !item.unitRows.every(function (unit) { return !unit.rowIndex && !unit.rowId && !unit.packageAnchor; })) return;
-    var select = node('select', 'la-sheet-select'), empty = node('option', '', '등록할 재고 시트 선택');
-    empty.value = ''; select.appendChild(empty);
-    availableInboundSheets().forEach(function (name) { var option = node('option', '', name); option.value = name; select.appendChild(option); });
+    var names = availableInboundSheets();
+    if (mode !== 'in' || names.length < 2 || !item.unitRows.every(function (unit) { return !unit.rowIndex && !unit.rowId && !unit.packageAnchor; })) return;
+    var select = node('select', 'la-sheet-select');
+    select.setAttribute('aria-label', '등록할 재고 시트');
+    names.forEach(function (name) { var option = node('option', '', name); option.value = name; select.appendChild(option); });
     select.value = selectedSheet(item);
     select.addEventListener('change', function () { item.locationSheetName = select.value; decoratePending(mode); });
     head.appendChild(select);
@@ -7732,7 +7747,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.15.5', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.16', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
@@ -7855,7 +7870,7 @@ var LocationApp = (function () {
       await submit(payload, {mode: mode, items: allowed.map(function (item) { return String(item.id); })});
     }
     catch (e) {
-      if (mode === 'in' && e.code === 'CAPABILITY_UNAVAILABLE' && INBOUND_SHEETS.length === 1 && connectedInventorySheets && !connectedInventorySheets.length) toast(receivingSheetMissingMessage());
+      if (mode === 'in' && e.code === 'CAPABILITY_UNAVAILABLE' && connectedInventorySheets && !connectedInventorySheets.length) toast(receivingSheetMissingMessage());
       else toast(e);
     } finally { confirmingPending = false; }
   }
@@ -8534,7 +8549,7 @@ var LocationApp = (function () {
     try { await loadAllProducts(); }
     finally { if (status) status.classList.remove('show'); }
     if (endpoint === sheetUrl && scanDisplayReady()) return true;
-    if (scanTab === 'in' && INBOUND_SHEETS.length === 1 && connectedInventorySheets && !connectedInventorySheets.length) toast(receivingSheetMissingMessage());
+    if (scanTab === 'in' && connectedInventorySheets && !connectedInventorySheets.length) toast(receivingSheetMissingMessage());
     else toast('재고와 보관 위치를 불러오지 못했습니다. 다시 시도해 주세요.');
     return false;
   }
