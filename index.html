@@ -5940,6 +5940,7 @@ var LocationApp = (function () {
   var OUTBOX_KEY = 'phLocationOutbox', outbox = null, outboxCorrupt = false;
   var AUTO_INBOUND_KEY = 'phAutoInboundLocation', autoInboundLocation = false;
   var DISPLAY_CACHE_KEY = 'phLocationDisplayCache', loadingProducts = null, loadingEndpoint = '', activeEndpoint = sheetUrl;
+  var inventoryRefreshTimer = null;
   var newUnitIds = new WeakMap(), layoutListeners = new Set(), layoutFreshness = '';
   var layoutEditorSession = null;
   var layoutConflictMessage = '도면이 다른 곳에서 바뀌었습니다. 최신 도면으로 다시 열어 주세요.';
@@ -6473,6 +6474,40 @@ var LocationApp = (function () {
     if (typeof closeProductEdit === 'function') closeProductEdit(true);
     else { var modal = document.getElementById('prod-edit-modal'); if (modal) modal.remove(); }
   }
+  function canFinishFromReceipt(data,current) {
+    var payload=current.payload;
+    if(locationCapabilities.fastLocationSave!==1||data.replayed||current.endpoint!==sheetUrl||payload.action!=='locationTransaction'||payload.links!==undefined||!Array.isArray(data.products))return false;
+    return payload.changes.length>0&&payload.changes.every(function(change){
+      var row=change.row,op=change.operation;
+      if(!row||!rowId(row)||row.isNew||row.packageAnchor||change.metadata!==undefined||change.barcodeTransfer!==undefined||!op||!['in','out','move','assign','editLocation','lastSpot'].includes(op.kind))return false;
+      return data.products.some(function(product){return sheet(product)===sheet(row)&&rowId(product)===rowId(row)&&product.locationState&&product.locationState.revision>change.expectedRevision;});
+    });
+  }
+  function cancelDeferredInventoryRefresh() {
+    if(inventoryRefreshTimer!==null)clearTimeout(inventoryRefreshTimer);
+    inventoryRefreshTimer=null;
+  }
+  function redrawVisibleInventory() {
+    if(!enabled){renderOutbox();return;}
+    syncPending();
+    if(mode==='in'||mode==='out')renderPending(mode);
+    else if(mode==='prod')renderProducts(document.getElementById('prod-search')?.value||'');
+    else if(mode==='hist')renderHistory();
+    else if(mode==='dash')renderDashboard();
+    renderOutbox();
+  }
+  function scheduleDeferredInventoryRefresh(endpoint) {
+    cancelDeferredInventoryRefresh();
+    inventoryRefreshTimer=setTimeout(async function(){
+      inventoryRefreshTimer=null;
+      if(endpoint!==sheetUrl)return;
+      var active=document.activeElement;
+      if(entryLocked()||picking||confirmingPending||loadingProducts||document.querySelector('.loc-panel,#prod-edit-modal,.camera-wrap.open')||active&&active.matches('input,select,textarea')&&active.closest('.pending-item')){
+        scheduleDeferredInventoryRefresh(endpoint);return;
+      }
+      try{await loadAllProducts();if(endpoint===sheetUrl)redrawVisibleInventory();}catch(_){}
+    },5000);
+  }
   async function finishStored(data, current, cleared) {
     var failed = !cleared;
     try {
@@ -6498,7 +6533,11 @@ var LocationApp = (function () {
       }
       if (data.legacyUndoIds) { histLog.forEach(function (h) { if (data.legacyUndoIds.indexOf(h.legacyHistoryId) >= 0) { h.canceled = true; h.canUndo = false; } }); persistLocationHistory(); }
     } catch (_) { failed = true; }
-    try { await refresh(); } catch (_) { failed = true; }
+    if(!failed&&canFinishFromReceipt(data,current)) {
+      try{redrawVisibleInventory();scheduleDeferredInventoryRefresh(current.endpoint);}catch(_){failed=true;}
+    }else {
+      try { await refresh(); } catch (_) { failed = true; }
+    }
     if (failed) showToast('시트에 저장했습니다. 화면 정보가 다르면 새로고침해 주세요.', 'warn');
     else if (current.context && current.context.mode === 'in' && optionalInboundEnabled()) {
       try {
@@ -6572,7 +6611,7 @@ var LocationApp = (function () {
     if (!data.products && !data.product) await refresh();
     return data;
   }
-  async function refresh() { await loadAllProducts(); redraw(); return clone(allSheetProducts); }
+  async function refresh() { cancelDeferredInventoryRefresh(); await loadAllProducts(); redraw(); return clone(allSheetProducts); }
   function redraw() { if (!enabled) { renderOutbox(); return; } syncPending(); renderPending('in'); renderPending('out'); renderProducts(document.getElementById('prod-search') && document.getElementById('prod-search').value || ''); renderHistory(); if (document.getElementById('dash-in-count')) renderDashboard(); renderOutbox(); }
   function syncPending() {
     ['in', 'out'].forEach(function (mode) { list(mode).forEach(function (item) {
@@ -8001,7 +8040,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.22', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.22.1', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
