@@ -190,7 +190,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);min-height:1
 .loc-barcode-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:10px}
 .loc-barcode-label{border:1px solid #a9b1bb;border-radius:6px;padding:8px;display:flex;flex-direction:column;align-items:center;background:white;color:#111;break-inside:avoid;gap:4px}
 .loc-barcode-label svg{display:block;width:100%;max-width:105mm;height:42px}
-.loc-barcode-label small{font-size:10px;overflow-wrap:anywhere;text-align:center}
+.loc-barcode-label small{font:10px "Cascadia Mono",Consolas,"SFMono-Regular",Menlo,"Liberation Mono",monospace;font-variant-numeric:slashed-zero;font-feature-settings:"zero" 1;overflow-wrap:anywhere;text-align:center}
 .loc-scan-sources{display:grid;gap:8px;margin:10px 0}.loc-scan-source{display:flex;align-items:center;justify-content:space-between;gap:8px}.loc-scan-source input{width:80px;padding:8px;border:1px solid var(--border);border-radius:6px}
 @media print{body.location-label-printing> :not(.loc-barcode-print-overlay){display:none!important}body.location-label-printing{overflow:visible!important}.loc-barcode-print-overlay{position:static!important;display:block!important;background:white!important;padding:0!important}.loc-barcode-print-overlay .loc-panel{width:100%!important;max-height:none!important;box-shadow:none!important;overflow:visible!important;display:block!important}.loc-barcode-print-overlay .loc-modal-head,.loc-barcode-print-overlay .loc-modal-footer,.loc-barcode-print-overlay .loc-error{display:none!important}.loc-barcode-print-overlay .loc-modal-body{overflow:visible!important;padding:0!important}.loc-barcode-print-overlay .loc-barcode-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.loc-barcode-label svg{height:14mm}}
 
@@ -1332,12 +1332,14 @@ let cameraSession = 0;
 let cameraHistory = null;
 let locationScanMode = false, locationScanTarget = null, cameraScanBusy = false;
 let continuousLastCode = '', continuousEmptyFrames = 0;
+let locationScanTiming = null;
 
 function openCam(m, target = null) {
   scanMode=m;
   locationScanMode = m === 'in' && !!target;
   locationScanTarget = locationScanMode ? target : null;
   cameraScanBusy = false; continuousLastCode = ''; continuousEmptyFrames = 0;
+  if(locationScanMode)locationScanTiming=null;
   if (!cameraHistory) cameraHistory = ModalHistory.open('카메라 스캔', closeCam);
   const camera=document.getElementById('camWrap');
   camera.classList.add('open');
@@ -1380,7 +1382,8 @@ async function startQuagga() {
   const hasNative = 'BarcodeDetector' in window;
   const hasWasm = (typeof ZXingWASM !== 'undefined') && ZXingWASM.readBarcodes;
   if (!hasNative && !hasWasm) {
-    showToast('이 기기는 자동 스캔 미지원. 수동 입력 사용', 'warn');
+    if(locationScanMode)showLocationScannerFallback();
+    else showToast('이 기기는 자동 스캔 미지원. 수동 입력 사용', 'warn');
     return;
   }
   resetScanBuffer();
@@ -1406,9 +1409,16 @@ async function startQuagga() {
       zxingReader = null;
       video.srcObject = null;
     }
-    showToast('카메라 접근 실패: ' + e.message, 'err');
     isScanning = false;
+    if(locationScanMode)showLocationScannerFallback();
+    else showToast('카메라 접근 실패: ' + e.message, 'err');
   }
+}
+
+function showLocationScannerFallback() {
+  document.getElementById('camScanHint').textContent='카메라를 쓸 수 없습니다. 스캐너로 위치 라벨을 찍거나 [도면에서 선택]을 눌러 주세요.';
+  document.getElementById('camManual').focus({preventScroll:true});
+  showToast('위치 코드 직접 입력 또는 도면에서 선택하세요.','warn');
 }
 
 // 지원되는 기기에서만 연속 오토포커스 + 줌 슬라이더 적용 (미지원 시 무시)
@@ -1552,15 +1562,27 @@ function invertedImageData(srcCanvas) {
 // The Android detector may miss dense labels that ZXing can read.
 function runLocationDetectorLoop(video) {
   const session=cameraSession;
-  let detector=null;
+  let detector=null,linearDetector=null;
   if('BarcodeDetector' in window){
     try{detector=new BarcodeDetector({formats:['code_128','qr_code']});}catch(_){/* use ZXing */}
+    try{linearDetector=new BarcodeDetector({formats:['code_128']});}catch(_){/* use ZXing */}
   }
   const hasWasm=typeof ZXingWASM!=='undefined'&&ZXingWASM.readBarcodes;
   const opts={formats:['Code128','QRCode'],tryHarder:true,maxNumberOfSymbols:4,tryDownscale:false,minLineCount:1};
   const linearOpts={...opts,formats:['Code128']};
   const validCodes=results=>[...new Set((results||[]).map(result=>String(result.rawValue||result.text||'').trim().toUpperCase()).filter(isLocationScan))];
+  const timing={frames:0,totalMs:0,maxMs:0,skippedRefinements:0,stages:{}};
+  locationScanTiming=timing;
+  async function timedRead(stage,decode){
+    const started=performance.now();
+    try{return validCodes(await decode());}catch(_){return [];}
+    finally{
+      const elapsed=performance.now()-started, stats=timing.stages[stage]||(timing.stages[stage]={calls:0,totalMs:0,maxMs:0});
+      stats.calls++;stats.totalMs+=elapsed;stats.maxMs=Math.max(stats.maxMs,elapsed);
+    }
+  }
   let previous='',matches=0,lastFrameTime=-1;
+  let slowRefinements=0,lastRefinedFrame=-2;
   async function detect(){
     if(!isScanning||!locationScanMode||session!==cameraSession)return;
     try{
@@ -1568,16 +1590,18 @@ function runLocationDetectorLoop(video) {
       lastFrameTime=video.currentTime;
       const canvas=cropLocationFrame(video);
       if(!canvas)return;
-      let codes=[];
+      const frameStarted=performance.now(),frameNumber=timing.frames+1;
+      let codes=[],refined=false;
       if(detector){
-        try{codes=validCodes(await detector.detect(canvas));}catch(_){/* ZXing fallback */}
+        codes=await timedRead('native',()=>detector.detect(canvas));
       }
       if(session!==cameraSession)return;
       if(!codes.length&&hasWasm){
-        try{codes=validCodes(await ZXingWASM.readBarcodes(_cropCtx.getImageData(0,0,canvas.width,canvas.height),opts));}catch(_){/* retry next frame */}
+        codes=await timedRead('wasm',()=>ZXingWASM.readBarcodes(_cropCtx.getImageData(0,0,canvas.width,canvas.height),opts));
       }
       if(session!==cameraSession)return;
-      if(!codes.length){
+      if(!codes.length&&(slowRefinements<2||frameNumber-lastRefinedFrame>=2)){
+        refined=true;lastRefinedFrame=frameNumber;
         // Linear labels can have fewer than two camera pixels per narrow bar.
         // Interpolating horizontally preserves the full bar pattern and helps
         // the decoder recover narrow widths missed in the first pass.
@@ -1586,20 +1610,24 @@ function runLocationDetectorLoop(video) {
         _locationRefineCtx.imageSmoothingEnabled=true;
         _locationRefineCtx.drawImage(canvas,0,0,_locationRefineCanvas.width,_locationRefineCanvas.height);
         if(hasWasm){
-          try{codes=validCodes(await ZXingWASM.readBarcodes(_locationRefineCtx.getImageData(0,0,_locationRefineCanvas.width,_locationRefineCanvas.height),linearOpts));}catch(_){/* native fallback below */}
+          codes=await timedRead('linearWasm',()=>ZXingWASM.readBarcodes(_locationRefineCtx.getImageData(0,0,_locationRefineCanvas.width,_locationRefineCanvas.height),linearOpts));
         }
-        if(!codes.length&&detector&&session===cameraSession){
-          try{codes=validCodes(await detector.detect(_locationRefineCanvas));}catch(_){/* retry next frame */}
+        if(!codes.length&&linearDetector&&session===cameraSession){
+          codes=await timedRead('linearNative',()=>linearDetector.detect(_locationRefineCanvas));
         }
-      }
+      }else if(!codes.length)timing.skippedRefinements++;
       if(session!==cameraSession)return;
+      const elapsed=performance.now()-frameStarted;
+      timing.frames++;timing.totalMs+=elapsed;timing.maxMs=Math.max(timing.maxMs,elapsed);
+      if(refined)slowRefinements=elapsed>150?slowRefinements+1:0;
       // Two labels in the frame are ambiguous. Count only one distinct code
-      // across three actual video frames before assigning the location.
-      if(codes.length!==1){previous='';matches=0;missingContinuousFrame();return;}
+      // across three actual video frames, tolerating at most four empty frames.
+      if(!codes.length){missingContinuousFrame();if(continuousEmptyFrames>4){previous='';matches=0;}return;}
       continuousEmptyFrames=0;
+      if(codes.length>1){previous='';matches=0;return;}
       const code=codes[0];
-      if(code===continuousLastCode)return;
       if(previous!==code){previous=code;matches=0;}
+      if(code===continuousLastCode){matches=0;return;}
       if(++matches<CONFIRM_NEEDED)return;
       previous='';matches=0;
       if(navigator.vibrate)navigator.vibrate(60);
@@ -4352,6 +4380,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
           var name = label(entry.location, layout);
           summary.appendChild(notice(name + (arrival.recommended ? ' (추천)' : arrival.remembered ? ' (지난 자리)' : '') + (arrival.total ? ' · ' + entry.qty + '개' : ''), 'muted'));
         });
+        if(arrival.moveSummary)summary.appendChild(notice(arrival.moveSummary(layout),'accent'));
         return;
       }
       var balance = el('p', 'loc-muted');
@@ -4376,7 +4405,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
         moveDetails().forEach(function (line) { summary.appendChild(notice(line, 'accent')); });
         if (arrival.total) summary.appendChild(notice('이번 입고 ' + arrival.total + '개 → ' + label(draft[0].location, layout), 'accent'));
         summary.appendChild(notice('입고 전체 확정할 때 저장됩니다.', 'muted'));
-      } else if (arrival.total && !stock.length) summary.appendChild(balance);
+      } else {
+        if(!changed&&arrival.moveSummary)summary.appendChild(notice(arrival.moveSummary(layout),'accent'));
+        if(arrival.total&&!stock.length)summary.appendChild(balance);
+      }
       update();
     }
     function choose(location) {
@@ -5835,7 +5867,11 @@ async function finishCameraScan(code) {
     try{
       if(!isLocationScan(code)){showToast('위치 바코드를 찍거나 도면에서 선택해 주세요.','warn');return;}
       const assigned=await LocationApp.scanInboundLocation(code,locationScanTarget);
-      if(session===cameraSession&&assigned)closeCam();
+      if(session===cameraSession){
+        if(assigned)closeCam();
+        else if(isScanning)document.getElementById('camScanHint').textContent='다른 위치 라벨을 찍거나, 같은 위치면 카메라를 잠깐 뗐다가 다시 대 주세요.';
+        else showLocationScannerFallback();
+      }
     }catch(error){showToast(error.message||String(error),'warn');}
     finally{if(session===cameraSession){cameraScanBusy=false;updateLocationScanControls();}}
     return;
@@ -6400,9 +6436,6 @@ var LocationApp = (function () {
       if(!source||!Number.isSafeInteger(entry.qty)||entry.qty<1||entry.qty>source[kind])fail('옮길 재고가 변경되었습니다. 입고 위치를 다시 확인해 주세요.','CONFLICT');
       return Object.assign({},source,{[kind]:entry.qty});
     });
-  }
-  function inboundMoveQuantity(state, move) {
-    return inboundMoveSources(state, move).reduce(function (sum, loc) { return sum + loc[move.quantityKind]; }, 0);
   }
   function inboundMoveOperation(state, relocations) {
     var from = new Map(), to = new Map();
@@ -7087,6 +7120,19 @@ var LocationApp = (function () {
     if(new Set(entries.flatMap(function(entry){return [entry.code,entry.scanCode];})).size!==entries.length*2)fail('위치 바코드가 중복되었습니다. 도면 설정을 확인해 주세요.');
     return entries;
   }
+  function changedLocationLabels(before,after){
+    if(before.temporary)return [];
+    var next=new Map(locationBarcodeEntries(after).map(function(entry){return [entry.code,entry];}));
+    return locationBarcodeEntries(before).filter(function(entry){
+      var current=next.get(entry.code);return !current||current.label!==entry.label;
+    }).map(function(entry){var current=next.get(entry.code);return {before:entry.label,after:current&&current.label};});
+  }
+  async function showLocationLabelChanges(changes,savedLayout){
+    var dialog=U.openDialog('위치 라벨 확인','라벨 '+changes.length+'장을 다시 출력해야 합니다.');
+    changes.forEach(function(change){dialog.body.appendChild(node('p','loc-note',change.before+' → '+(change.after||'삭제됨')));});
+    dialog.footer.append(button('닫기',function(){dialog.close(false);},'loc-btn loc-btn-secondary'),button('위치 바코드 출력',function(){dialog.close(true);},'loc-btn loc-btn-primary'));
+    if(await dialog.promise)await printLocationBarcodes(savedLayout);
+  }
   function locationBarcodeGraphic(code) {
     // Code 128, character set B. The quiet zones are part of the printable SVG.
     var widths=('212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112').split(' ');
@@ -7176,7 +7222,7 @@ var LocationApp = (function () {
     if(!item||itemBy('in',item.id)!==item||!String(item.name||'').trim()||!item.unitRows[selected.index]||!inboundKinds.includes(selected.kind))fail('입고 품목의 위치를 다시 선택해 주세요.');
     var scanCode=String(code).trim().toUpperCase();
     var entry=locationBarcodeEntries(layout).find(function(record){return record.code===scanCode||record.scanCode===scanCode;});
-    if(!entry)fail('현재 도면에 없는 위치 바코드입니다.');
+    if(!entry)fail('현재 도면에 없는 위치 바코드입니다. 라벨을 다시 출력해 주세요.');
     var initialRevision=layout.revision, endpoint=sheetUrl;
     picking=true;
     try{
@@ -7223,9 +7269,11 @@ var LocationApp = (function () {
     bar.replaceChildren(counts.length ? counts.join(' · ') + ' 처리 예정' : '처리 예정 품목 없음');
     refreshSheetReviewCount('in');
   }
-  function inboundMoveSummary(state, move, incoming) {
-    var existing = '기존 ' + (move.quantityKind === 'unitQty' ? '낱개 ' : '') + inboundMoveQuantity(state, move) + '개 → ' + C.viewLabel(move.location, layout);
-    return incoming ? ' · ' + existing + ' 이동' : ' · 입고 없음 · 위치만 이동 (' + existing + ')';
+  function inboundMoveSummary(state, move, incoming, currentLayout) {
+    currentLayout=currentLayout||layout;
+    var sources=inboundMoveSources(state,move).map(function(source){return C.viewLabel(source,currentLayout)+' '+source[move.quantityKind]+'개';});
+    var existing=(move.from?'기존 재고 이동':'기존 재고 전체 이동')+' · '+sources.join(' / ')+' → '+C.viewLabel(move.location,currentLayout);
+    return incoming?existing:'입고 없음 · 위치만 이동 · '+existing;
   }
   function inboundLines(item, index, row, state) {
     var draft = drafts[draftKey('in', item, index)];
@@ -7333,6 +7381,7 @@ var LocationApp = (function () {
       });
       var stock = locationCapabilities.inboundRelocation === 1 ? state.locations.filter(function (loc) { return loc[kind] > 0; }).map(function (loc) { return {location: descriptor(loc), qty: loc[kind]}; }) : [];
       var arrival = optional ? Object.assign({label: kind === 'boxQty' ? row.unitLabel || '묶음' : '낱개', total: target(item, index)[kind], stock: stock}, plan.choices[kind]) : null;
+      if(arrival&&arrival.relocate)arrival.moveSummary=function(currentLayout){return inboundMoveSummary(state,{quantityKind:kind,location:arrival.relocate,from:arrival.relocateFrom},arrival.total,currentLayout);};
       var place = await liveUI('pickLocation', {layout: layout, existingLocations: Array.from(places.values()),
         guidanceMessage: optional ? '' : inboundGuidance(row, state), previousLocationsPromise: inboundSpotHint(row, state, kind, optional), inboundAssignment: arrival,
         allowLocationBarcode: optional,startEditing:!!startEditing,
@@ -7486,7 +7535,7 @@ var LocationApp = (function () {
       kinds.forEach(function (kind) {
         var destination = plan.choices[kind].relocate;
         if (destination) {
-          relocationNotes.appendChild(node('div', '', (kind === 'unitQty' ? '낱개' : packageName) + inboundMoveSummary(state, {quantityKind: kind, location: destination, from:plan.choices[kind].relocateFrom}, totals[kind])));
+          relocationNotes.appendChild(node('div', '', (kind === 'unitQty' ? '낱개' : packageName) + ' · ' + inboundMoveSummary(state, {quantityKind: kind, location: destination, from:plan.choices[kind].relocateFrom}, totals[kind])));
         }
       });
       var boxDestination = plan.choices.boxQty.relocate;
@@ -8043,7 +8092,7 @@ var LocationApp = (function () {
       if (layoutEditorSession.focus) layoutEditorSession.focus();
       return null;
     }
-    var session = {focus: null}, endpoint = sheetUrl;
+    var session = {focus: null}, endpoint = sheetUrl, labelsToReprint=null;
     layoutEditorSession = session;
     var triggerLabel = trigger && trigger.textContent;
     function setOpening(opening) {
@@ -8086,7 +8135,9 @@ var LocationApp = (function () {
               fail('연결된 서버에서 바깥 구역·지시물·출입문을 아직 저장할 수 없습니다.', 'CAPABILITY_UNAVAILABLE');
             }
             try {
+              var labelChanges=changedLocationLabels(openingLayout,validated);
               var result = await submit({action: 'saveWarehouseLayout', requestId: uuid(), expectedRevision: baseRevision, layout: validated}, {suppressSaveToast: true});
+              if(labelChanges.length)labelsToReprint={changes:labelChanges,layout:result.layout||validated};
               showToast('도면 저장 완료', 'ok');
               return result;
             } catch (error) {
@@ -8098,6 +8149,7 @@ var LocationApp = (function () {
         session.focus = null;
         if (editorResult && editorResult.reload) setOpening(true);
       } while (editorResult && editorResult.reload);
+      if(editorResult&&editorResult.layout&&labelsToReprint)await showLocationLabelChanges(labelsToReprint.changes,labelsToReprint.layout);
       return editorResult;
     } finally {
       setOpening(false);
@@ -8143,7 +8195,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.22.5', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.22.6', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
@@ -9020,7 +9072,7 @@ var LocationApp = (function () {
   setTimeout(renderOutbox, 0);
   return Object.freeze({buildTransaction: buildTransaction, scanProduct: scanProduct, registerBarcodelessInbound: registerBarcodelessInbound, scanInboundLocation:scanInboundLocation, chooseInboundLocationOnMap:chooseInboundLocationOnMap,
     changeProductBarcode: function (request) { return submit(Object.assign({requestId: uuid()}, request), {suppressSaveToast: true}); }, refresh: refresh, manage: manage, view: view, retry: retry, allocate: choose, setOutgoingLocation: setOutgoingLocation, editWarehouseLayout: editWarehouseLayout,
-    state: function () { return {enabled: enabled, checked: checked, layout: clone(layout), locationCapabilities: clone(locationCapabilities), drafts: clone(drafts), outbox: outbox ? clone(outbox) : null, busy: busy, locationHistory: clone(locationHistory)}; }});
+    state: function () { return {enabled: enabled, checked: checked, layout: clone(layout), locationCapabilities: clone(locationCapabilities), drafts: clone(drafts), outbox: outbox ? clone(outbox) : null, busy: busy, locationHistory: clone(locationHistory), locationScanTiming: locationScanTiming ? clone(locationScanTiming) : null}; }});
 })();
 
 /* location-release-scripts:end */
