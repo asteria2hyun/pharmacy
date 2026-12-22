@@ -162,6 +162,8 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);min-height:1
 #scanner-view{flex:1;position:relative;overflow:hidden}
 .scan-ui{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
 .scan-frame{width:270px;height:150px;border:2px solid rgba(255,255,255,.7);border-radius:12px;position:relative;box-shadow:0 0 0 9999px rgba(0,0,0,.55)}
+.camera-wrap.location-scanner .scan-frame{width:min(90%,520px);height:104px}
+.camera-wrap.location-scanner .scan-hint{text-shadow:0 1px 5px #000;line-height:1.45}
 .scan-line{position:absolute;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,#2563eb,transparent);animation:sl 1.8s linear infinite}
 @keyframes sl{0%{top:0}100%{top:100%}}
 .corner{position:absolute;width:18px;height:18px;border-color:#2563eb;border-style:solid;border-width:0}
@@ -1337,7 +1339,9 @@ function openCam(m, target = null) {
   locationScanTarget = locationScanMode ? target : null;
   cameraScanBusy = false; continuousLastCode = ''; continuousEmptyFrames = 0;
   if (!cameraHistory) cameraHistory = ModalHistory.open('카메라 스캔', closeCam);
-  document.getElementById('camWrap').classList.add('open');
+  const camera=document.getElementById('camWrap');
+  camera.classList.add('open');
+  camera.classList.toggle('location-scanner',locationScanMode);
   const manual=document.getElementById('camManual');manual.value=''; manual.inputMode=locationScanMode?'text':'numeric';
   const b=document.getElementById('camBadge');
   b.textContent={in:'📦 입고 스캔',out:'📤 출고 스캔',prod:'🏷️ 품목 스캔'}[m];
@@ -1349,7 +1353,7 @@ function openCam(m, target = null) {
 }
 function closeCam() {
   cameraSession++;
-  document.getElementById('camWrap').classList.remove('open');
+  document.getElementById('camWrap').classList.remove('open','location-scanner');
   isScanning = false;
   locationScanMode=false; locationScanTarget=null; cameraScanBusy=false; continuousLastCode='';resetScanBuffer();
   updateLocationScanControls();
@@ -1392,7 +1396,8 @@ async function startQuagga() {
     if (session !== cameraSession) return;
     isScanning = true;
     applyCameraEnhancements(stream);
-    if (hasNative) runDetectorLoop(video);   // Android/Chromium
+    if (locationScanMode) runLocationDetectorLoop(video);
+    else if (hasNative) runDetectorLoop(video);   // Android/Chromium
     else runWasmLoop(video);                 // iOS Safari 등
   } catch(e) {
     if (session !== cameraSession) return;
@@ -1448,6 +1453,8 @@ function onZoomSlider(v) {
 // 크롭 캔버스 공용 + 디텍터 재사용
 const _cropCanvas = document.createElement('canvas');
 const _cropCtx = _cropCanvas.getContext('2d');
+const _locationRefineCanvas=document.createElement('canvas');
+const _locationRefineCtx=_locationRefineCanvas.getContext('2d');
 let _barcodeDetector = null;
 function getDetector() {
   if (!_barcodeDetector && 'BarcodeDetector' in window) {
@@ -1469,6 +1476,24 @@ function cropVideoFrame(video) {
   return _cropCanvas;
 }
 
+// The camera preview uses object-fit: cover. Decode precisely the visible
+// location scan frame, at the original camera resolution.
+function cropLocationFrame(video) {
+  const view=video.getBoundingClientRect(),frame=document.querySelector('#camWrap .scan-frame').getBoundingClientRect();
+  if(!video.videoWidth||!video.videoHeight||!view.width||!view.height)return null;
+  const scale=Math.max(view.width/video.videoWidth,view.height/video.videoHeight);
+  const left=view.left+(view.width-video.videoWidth*scale)/2;
+  const top=view.top+(view.height-video.videoHeight*scale)/2;
+  const x=Math.max(0,Math.floor((frame.left-left)/scale));
+  const y=Math.max(0,Math.floor((frame.top-top)/scale));
+  const right=Math.min(video.videoWidth,Math.ceil((frame.right-left)/scale));
+  const bottom=Math.min(video.videoHeight,Math.ceil((frame.bottom-top)/scale));
+  if(right<=x||bottom<=y)return null;
+  _cropCanvas.width=right-x;_cropCanvas.height=bottom-y;
+  _cropCtx.drawImage(video,x,y,right-x,bottom-y,0,0,right-x,bottom-y);
+  return _cropCanvas;
+}
+
 // ── 3프레임 연속확인 (같은 값 CONFIRM_NEEDED회 나오면 확정) ──
 // 주의: EAN-13 체크섬 '하드 거부'는 제거함. 한국 의약품 박스 바코드는 GTIN-14(앞자리 1)라
 //       13자리로 줄이면 EAN-13 체크섬이 깨져서, 체크섬 거부 시 통째로 안 읽혔음.
@@ -1486,7 +1511,7 @@ function updateLocationScanBadge() {
   const selection=locationScanTarget;
   const unit=selection.kind==='unitQty'?'낱개':selection.item.unitRows[selection.index]?.unitLabel||'묶음';
   badge.textContent='📍 '+(selection.item.name||'신규 상품')+' · '+unit+' 위치 등록';
-  document.getElementById('camScanHint').textContent='위치 바코드를 프레임 안에 맞춰 주세요';
+  document.getElementById('camScanHint').textContent='위치 바코드 하나를 흰 테두리 안에 크게 맞춰 주세요';
   updateLocationScanControls();
 }
 async function chooseCameraLocationOnMap() {
@@ -1521,6 +1546,68 @@ function invertedImageData(srcCanvas) {
   const d = id.data;
   for (let i = 0; i < d.length; i += 4) { d[i] = 255 - d[i]; d[i+1] = 255 - d[i+1]; d[i+2] = 255 - d[i+2]; }
   return id;
+}
+
+// Location labels are Code 128. The Android detector may miss dense linear
+// labels that ZXing can read; use both without changing medication scanning.
+function runLocationDetectorLoop(video) {
+  const session=cameraSession;
+  let detector=null;
+  if('BarcodeDetector' in window){
+    try{detector=new BarcodeDetector({formats:['code_128']});}catch(_){/* use ZXing */}
+  }
+  const hasWasm=typeof ZXingWASM!=='undefined'&&ZXingWASM.readBarcodes;
+  const opts={formats:['Code128'],tryHarder:true,maxNumberOfSymbols:4,tryDownscale:false,minLineCount:1};
+  const validCodes=results=>[...new Set((results||[]).map(result=>String(result.rawValue||result.text||'').trim().toUpperCase()).filter(isLocationScan))];
+  let previous='',matches=0,lastFrameTime=-1;
+  async function detect(){
+    if(!isScanning||!locationScanMode||session!==cameraSession)return;
+    try{
+      if(cameraScanBusy||video.readyState<2||video.currentTime===lastFrameTime)return;
+      lastFrameTime=video.currentTime;
+      const canvas=cropLocationFrame(video);
+      if(!canvas)return;
+      let codes=[];
+      if(detector){
+        try{codes=validCodes(await detector.detect(canvas));}catch(_){/* ZXing fallback */}
+      }
+      if(session!==cameraSession)return;
+      if(!codes.length&&hasWasm){
+        try{codes=validCodes(await ZXingWASM.readBarcodes(_cropCtx.getImageData(0,0,canvas.width,canvas.height),opts));}catch(_){/* retry next frame */}
+      }
+      if(session!==cameraSession)return;
+      if(!codes.length){
+        // Linear labels can have fewer than two camera pixels per narrow bar.
+        // Interpolating horizontally preserves the full bar pattern and helps
+        // the decoder recover narrow widths missed in the first pass.
+        _locationRefineCanvas.width=Math.max(canvas.width,Math.min(canvas.width*3,4096));
+        _locationRefineCanvas.height=canvas.height;
+        _locationRefineCtx.imageSmoothingEnabled=true;
+        _locationRefineCtx.drawImage(canvas,0,0,_locationRefineCanvas.width,_locationRefineCanvas.height);
+        if(hasWasm){
+          try{codes=validCodes(await ZXingWASM.readBarcodes(_locationRefineCtx.getImageData(0,0,_locationRefineCanvas.width,_locationRefineCanvas.height),opts));}catch(_){/* native fallback below */}
+        }
+        if(!codes.length&&detector&&session===cameraSession){
+          try{codes=validCodes(await detector.detect(_locationRefineCanvas));}catch(_){/* retry next frame */}
+        }
+      }
+      if(session!==cameraSession)return;
+      // Two labels in the frame are ambiguous. Count only one distinct code
+      // across three actual video frames before assigning the location.
+      if(codes.length!==1){previous='';matches=0;missingContinuousFrame();return;}
+      continuousEmptyFrames=0;
+      const code=codes[0];
+      if(code===continuousLastCode)return;
+      if(previous!==code){previous=code;matches=0;}
+      if(++matches<CONFIRM_NEEDED)return;
+      previous='';matches=0;
+      if(navigator.vibrate)navigator.vibrate(60);
+      await finishCameraScan(code);
+    }finally{
+      if(isScanning&&locationScanMode&&session===cameraSession)requestAnimationFrame(detect);
+    }
+  }
+  detect();
 }
 function runDetectorLoop(video) {
   const detector = getDetector();
@@ -6991,7 +7078,12 @@ var LocationApp = (function () {
     (currentLayout.outdoorZones||[]).filter(function(zone){return !zone.archived;}).forEach(function(zone){
       entries.push({code:'LOC-O'+locationBarcodeToken(zone.id),label:zone.name,outdoor:zone});
     });
-    if(new Set(entries.map(function(entry){return entry.code;})).size!==entries.length)fail('위치 바코드가 중복되었습니다. 도면 설정을 확인해 주세요.');
+    entries.forEach(function(entry){
+      // Preserve the original code as the placement identity and accept it on
+      // existing printed labels. Shorter Code 128 labels need fewer pixels.
+      entry.scanCode='LOC-'+parseInt(locationBarcodeToken(entry.code).slice(0,10),16).toString(36).toUpperCase().padStart(8,'0');
+    });
+    if(new Set(entries.flatMap(function(entry){return [entry.code,entry.scanCode];})).size!==entries.length*2)fail('위치 바코드가 중복되었습니다. 도면 설정을 확인해 주세요.');
     return entries;
   }
   function locationBarcodeGraphic(code) {
@@ -7013,7 +7105,7 @@ var LocationApp = (function () {
     var entries=locationBarcodeEntries(saved),dialog=U.openDialog('위치 바코드 출력','렉과 바닥 구역에 붙일 라벨입니다.');
     var grid=node('div','loc-barcode-grid');dialog.overlay.classList.add('loc-barcode-print-overlay');
     entries.forEach(function(entry){
-      var label=node('div','loc-barcode-label');label.append(node('strong','',entry.label),locationBarcodeGraphic(entry.code),node('small','',entry.code));grid.appendChild(label);
+      var label=node('div','loc-barcode-label');label.append(node('strong','',entry.label),locationBarcodeGraphic(entry.scanCode),node('small','',entry.scanCode));grid.appendChild(label);
     });
     dialog.body.appendChild(grid);
     dialog.footer.append(button('닫기',function(){dialog.close(null);},'loc-btn loc-btn-secondary'),button('전체 인쇄',function(){
@@ -7081,7 +7173,8 @@ var LocationApp = (function () {
     if(entryLocked()||picking)fail('진행 중인 저장 또는 위치 선택을 먼저 마쳐 주세요.');
     var item=selection&&selection.item,selected=selection;
     if(!item||itemBy('in',item.id)!==item||!String(item.name||'').trim()||!item.unitRows[selected.index]||!inboundKinds.includes(selected.kind))fail('입고 품목의 위치를 다시 선택해 주세요.');
-    var entry=locationBarcodeEntries(layout).find(function(record){return record.code===String(code).toUpperCase();});
+    var scanCode=String(code).trim().toUpperCase();
+    var entry=locationBarcodeEntries(layout).find(function(record){return record.code===scanCode||record.scanCode===scanCode;});
     if(!entry)fail('현재 도면에 없는 위치 바코드입니다.');
     var initialRevision=layout.revision, endpoint=sheetUrl;
     picking=true;
@@ -8049,7 +8142,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.22.3', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.22.4', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
