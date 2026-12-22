@@ -169,7 +169,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);min-height:1
 .corner.tr{top:-2px;right:-2px;border-top-width:3px;border-right-width:3px;border-radius:0 4px 0 0}
 .corner.bl{bottom:-2px;left:-2px;border-bottom-width:3px;border-left-width:3px;border-radius:0 0 0 4px}
 .corner.br{bottom:-2px;right:-2px;border-bottom-width:3px;border-right-width:3px;border-radius:0 0 4px 0}
-.scan-hint{color:rgba(255,255,255,.85);font-size:13px;margin-top:22px}
+.scan-hint{color:rgba(255,255,255,.85);font-size:13px;margin-top:22px;text-align:center;padding:0 14px;max-width:100%;overflow-wrap:anywhere}
 .cam-close{position:absolute;top:20px;right:20px;width:40px;height:40px;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.2);border-radius:50%;color:white;font-size:20px;cursor:pointer;display:flex;align-items:center;justify-content:center;z-index:10;pointer-events:all}
 .cam-mode-badge{position:absolute;top:20px;left:20px;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.2);border-radius:20px;color:white;font-size:12px;font-weight:600;padding:6px 14px;pointer-events:all}
 .cam-mode-badge.in{border-color:rgba(37,99,235,.6);color:#93c5fd}
@@ -178,9 +178,13 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);min-height:1
 .cam-input{flex:1;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);border-radius:8px;color:white;padding:10px 14px;font-size:14px;font-family:var(--mono)}
 .cam-input::placeholder{color:rgba(255,255,255,.35)}
 .cam-ok{background:var(--in);border:none;border-radius:8px;color:white;padding:10px 18px;font-size:13px;font-weight:700;cursor:pointer}
-.la-location-scan-entry{display:block;width:100%;text-align:center!important;margin:-5px 0 12px;color:var(--in)!important;min-height:40px!important}
 .cam-mode-badge{max-width:calc(100% - 100px);overflow-wrap:anywhere}
 .cam-bottom .cam-input{min-width:0}
+.cam-in-actions{display:flex;gap:8px;padding:8px 16px 0;background:#09090b;pointer-events:all}
+.cam-in-actions[hidden]{display:none}
+.cam-in-actions button{flex:1;min-height:44px;border:1px solid #ffffff42;border-radius:8px;background:#242830;color:white;font:600 13px var(--sans,sans-serif);cursor:pointer}
+.cam-in-actions button:last-child{background:var(--in);border-color:var(--in)}
+.cam-in-actions button:disabled{opacity:.4;cursor:default}
 .loc-barcode-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:10px}
 .loc-barcode-label{border:1px solid #a9b1bb;border-radius:6px;padding:8px;display:flex;flex-direction:column;align-items:center;background:white;color:#111;break-inside:avoid;gap:4px}
 .loc-barcode-label svg{display:block;width:100%;max-width:105mm;height:42px}
@@ -770,7 +774,6 @@ button.loc-shelf{cursor:pointer}.loc-shelf-occupied{background:#f5f3ff;border-co
       <div class="search-dropdown" id="sdrop-in"></div>
     </div>
   </div>
-  <button type="button" class="la-button la-location-scan-entry" id="in-location-scan" onclick="openCam('in',true)">📷 상품 → 위치 연속 스캔</button>
   <div class="lookup-status" id="lookup-in"><div class="lookup-spinner"></div><span id="lookup-in-text">조회 중...</span></div>
   <div id="in-pending-header" class="pending-header" style="display:none">
     <div class="sec-label" style="margin:0">스캔 목록</div>
@@ -899,7 +902,7 @@ button.loc-shelf{cursor:pointer}.loc-shelf-occupied{background:#f5f3ff;border-co
         <div class="corner tl"></div><div class="corner tr"></div>
         <div class="corner bl"></div><div class="corner br"></div>
       </div>
-      <div class="scan-hint">바코드를 프레임 안에 맞춰주세요</div>
+      <div class="scan-hint" id="camScanHint">바코드를 프레임 안에 맞춰주세요</div>
     </div>
     <div id="zoom-control" style="display:none;position:absolute;left:24px;right:24px;bottom:16px;align-items:center;gap:12px;pointer-events:auto;z-index:5">
       <span style="color:#fff;font-size:20px;font-weight:800;line-height:1;text-shadow:0 1px 4px rgba(0,0,0,.7);user-select:none">−</span>
@@ -909,6 +912,10 @@ button.loc-shelf{cursor:pointer}.loc-shelf-occupied{background:#f5f3ff;border-co
   </div>
   <div class="cam-mode-badge" id="camBadge"></div>
   <button class="cam-close" onclick="closeCam()">✕</button>
+  <div class="cam-in-actions" id="camInboundActions" hidden>
+    <button type="button" id="camDeferLocation" onclick="deferCurrentCameraLocation()" title="이번 입고를 위치 미등록으로 저장" disabled>위치 나중에</button>
+    <button type="button" onclick="closeCam()">스캔 완료</button>
+  </div>
   <div class="cam-bottom">
     <input class="cam-input" id="camManual" placeholder="바코드 직접 입력" inputmode="numeric" onkeydown="if(event.key==='Enter'){event.preventDefault();manualScan()}">
     <button class="cam-ok" onclick="manualScan()">확인</button>
@@ -1325,9 +1332,9 @@ let cameraHistory = null;
 let locationScanMode = false, locationScanTarget = null, cameraScanBusy = false;
 let continuousLastCode = '', continuousEmptyFrames = 0;
 
-function openCam(m, continuous = false, target = null) {
+function openCam(m, target = null) {
   scanMode=m;
-  locationScanMode = m === 'in' && continuous;
+  locationScanMode = m === 'in';
   locationScanTarget = locationScanMode ? target : null;
   cameraScanBusy = false; continuousLastCode = ''; continuousEmptyFrames = 0;
   if (!cameraHistory) cameraHistory = ModalHistory.open('카메라 스캔', closeCam);
@@ -1337,6 +1344,8 @@ function openCam(m, continuous = false, target = null) {
   b.textContent={in:'📦 입고 스캔',out:'📤 출고 스캔',prod:'🏷️ 품목 스캔'}[m];
   b.className='cam-mode-badge '+m;
   if(locationScanMode) updateLocationScanBadge();
+  else document.getElementById('camScanHint').textContent='바코드를 프레임 안에 맞춰주세요';
+  updateLocationScanControls();
   startQuagga();
 }
 function closeCam() {
@@ -1344,6 +1353,7 @@ function closeCam() {
   document.getElementById('camWrap').classList.remove('open');
   isScanning = false;
   locationScanMode=false; locationScanTarget=null; cameraScanBusy=false; continuousLastCode='';resetScanBuffer();
+  updateLocationScanControls();
   if (zxingReader) {
     try { zxingReader.getTracks().forEach(t => t.stop()); } catch(e){}
     zxingReader = null;
@@ -1468,9 +1478,29 @@ const CONFIRM_NEEDED = 3;
 let _scanBuffer = [];
 function resetScanBuffer() { _scanBuffer = []; }
 function isLocationScan(raw) { return /^LOC-/i.test(String(raw || '').trim()); }
+function updateLocationScanControls() {
+  document.getElementById('camInboundActions').hidden=!locationScanMode;
+  document.getElementById('camDeferLocation').disabled=!locationScanMode||!locationScanTarget||cameraScanBusy;
+}
 function updateLocationScanBadge(message) {
   const badge=document.getElementById('camBadge');
-  badge.textContent = message || (locationScanTarget ? (locationScanTarget.item.name || '신규 상품')+' · 위치 또는 다음 상품 스캔' : '상품 바코드를 먼저 스캔해 주세요.');
+  const position=locationScanTarget?LocationApp.inboundCameraPosition(locationScanTarget):'';
+  badge.textContent=message||(locationScanTarget ? (locationScanTarget.item.name||'신규 상품')+' · '+position : '📦 입고 스캔');
+  document.getElementById('camScanHint').textContent=locationScanTarget?
+    (position==='위치 선택 가능'||position==='수량 입력 대기'?'위치 또는 다음 상품을 스캔하세요.':'다음 상품을 바로 찍으면 표시된 위치로 입고됩니다.'):'상품 바코드를 먼저 스캔해 주세요';
+  updateLocationScanControls();
+}
+async function deferCurrentCameraLocation() {
+  if(!locationScanMode||!locationScanTarget||cameraScanBusy)return;
+  const session=cameraSession;
+  cameraScanBusy=true;updateLocationScanControls();
+  try{
+    if(await LocationApp.deferInboundLocation(locationScanTarget)&&session===cameraSession){
+      locationScanTarget=null;
+      updateLocationScanBadge('위치 미등록 · 다음 상품 스캔');
+    }
+  }catch(error){showToast(error.message||String(error),'warn');}
+  finally{if(session===cameraSession){cameraScanBusy=false;updateLocationScanControls();}}
 }
 function missingContinuousFrame() {
   if(locationScanMode && ++continuousEmptyFrames >= 4) { continuousLastCode=''; resetScanBuffer(); }
@@ -5716,6 +5746,7 @@ async function finishCameraScan(code) {
   if(locationScanMode){
     const session=cameraSession;
     cameraScanBusy=true;
+    updateLocationScanControls();
     continuousLastCode=isLocationScan(code)?String(code).trim().toUpperCase():inventoryBarcode(code);
     resetScanBuffer();
     document.getElementById('camManual').value='';
@@ -5726,8 +5757,10 @@ async function finishCameraScan(code) {
         if(session===cameraSession&&assigned){locationScanTarget=null;updateLocationScanBadge(assigned+' · 배정 완료, 다음 상품 스캔');}
       }else{
         locationScanTarget=null;
+        updateLocationScanBadge('상품 확인 중…');
         const item=await addScan(code,'in');
-        if(session!==cameraSession||!item)return;
+        if(session!==cameraSession)return;
+        if(!item){updateLocationScanBadge();return;}
         if(!String(item.name||'').trim()){
           closeCam();
           LocationApp.focusInboundName(item);
@@ -5737,7 +5770,7 @@ async function finishCameraScan(code) {
         updateLocationScanBadge();
       }
     }catch(error){showToast(error.message||String(error),'warn');}
-    finally{if(session===cameraSession) cameraScanBusy=false;}
+    finally{if(session===cameraSession){cameraScanBusy=false;updateLocationScanControls();}}
     return;
   }
   closeCam();
@@ -6957,6 +6990,40 @@ var LocationApp = (function () {
     kind = kind || 'boxQty';
     saveOptionalInboundChoice(item, index, row, state, kind, {entries: [{location: descriptor(place), qty: target(item, index)[kind]}], automatic: true});
   }
+  function inboundCameraPosition(selection) {
+    if(!optionalInboundEnabled())return '수량 입력 대기';
+    try{
+      var item=selection.item,index=selection.index,kind=selection.kind||'boxQty';
+      var row=pendingRow(item,index,'in'),state=operationState(row);
+      var placement=inboundUnitPositionText(optionalInboundPlan(item,index,row,state),kind);
+      return placement.assigned?placement.text:'위치 선택 가능';
+    }catch(_){return '위치 선택 가능';}
+  }
+  function deferInboundLocation(selection) {
+    if(!optionalInboundEnabled())fail('현재 연결에서는 위치를 나중에 지정할 수 없습니다.');
+    if(entryLocked()||picking)fail('진행 중인 저장 또는 위치 선택을 먼저 마쳐 주세요.');
+    var item=selection.item;
+    if(!item||itemBy('in',item.id)!==item||!String(item.name||'').trim())fail('상품을 먼저 선택해 주세요.');
+    var targets=[];
+    item.unitRows.forEach(function(unit,index){
+      if(selection.kind&&index!==selection.index)return;
+      var row=pendingRow(item,index,'in'),state=operationState(row),kinds=['boxQty'];
+      if(index===looseUnitIndex(item)&&(row.mergedLoose||hasLegacyLoose(row,state.locations)))kinds.push('unitQty');
+      kinds.filter(function(kind){return !selection.kind||kind===selection.kind;}).forEach(function(kind){
+        targets.push({index:index,row:row,state:state,kind:kind});
+      });
+    });
+    if(!targets.length)fail('입고할 단위를 다시 선택해 주세요.');
+    var assigned=targets.some(function(target){
+      var draft=drafts[draftKey('in',item,target.index)],choice=draft&&draft.rowKey===draftRowKey(target.row)&&draft.optionalInbound&&draft.optionalInbound[target.kind];
+      return choice&&(choice.relocate||choice.entries.length);
+    });
+    if(assigned&&!confirm('이미 지정한 이번 입고 위치와 이동 계획을 미등록으로 바꿀까요?'))return false;
+    targets.forEach(function(target){saveOptionalInboundChoice(item,target.index,target.row,target.state,target.kind,{entries:[],automatic:false});});
+    decoratePending('in');
+    showToast('위치는 나중에 지정합니다. (확정 전)','ok');
+    return true;
+  }
   function locationBarcodeToken(id) {
     var a=2166136261,b=2246822519;
     for(var i=0;i<id.length;i++){
@@ -7236,7 +7303,7 @@ var LocationApp = (function () {
         onEditLayout: editWarehouseLayout,
         onLayoutUpdate: function (next) { originLayout = next.revision; }});
       if (!place || entryLocked() || itemBy('in', item.id) !== item || item.unitRows[index] !== unit) return;
-      if(place.scanLocation){picking=false;openCam('in',true,{item:item,index:index,kind:kind});return;}
+      if(place.scanLocation){picking=false;openCam('in',{item:item,index:index,kind:kind});return;}
       var current = pendingRow(item, index, 'in'), currentState = operationState(current);
       if (draftRowKey(current) !== draftRowKey(row) || currentState.revision !== state.revision || layout.revision !== originLayout || sheetUrl !== endpoint) fail('재고 또는 도면이 변경되었습니다. 위치를 다시 선택해 주세요.', 'CONFLICT');
       if (place.type === 'unassigned') fail('실제로 놓을 위치를 선택해 주세요.');
@@ -8040,7 +8107,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.22.1', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.22.2', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
@@ -8915,7 +8982,7 @@ var LocationApp = (function () {
   decorateReleaseInfo();
   hydrateDisplayCache();
   setTimeout(renderOutbox, 0);
-  return Object.freeze({buildTransaction: buildTransaction, scanProduct: scanProduct, registerBarcodelessInbound: registerBarcodelessInbound, scanInboundLocation:scanInboundLocation, focusInboundName:focusNewInboundName,
+  return Object.freeze({buildTransaction: buildTransaction, scanProduct: scanProduct, registerBarcodelessInbound: registerBarcodelessInbound, scanInboundLocation:scanInboundLocation, deferInboundLocation:deferInboundLocation, inboundCameraPosition:inboundCameraPosition, focusInboundName:focusNewInboundName,
     changeProductBarcode: function (request) { return submit(Object.assign({requestId: uuid()}, request), {suppressSaveToast: true}); }, refresh: refresh, manage: manage, view: view, retry: retry, allocate: choose, setOutgoingLocation: setOutgoingLocation, editWarehouseLayout: editWarehouseLayout,
     state: function () { return {enabled: enabled, checked: checked, layout: clone(layout), locationCapabilities: clone(locationCapabilities), drafts: clone(drafts), outbox: outbox ? clone(outbox) : null, busy: busy, locationHistory: clone(locationHistory)}; }});
 })();
