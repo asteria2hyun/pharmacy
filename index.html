@@ -434,7 +434,7 @@ button.loc-shelf{cursor:pointer}.loc-shelf-occupied{background:#f5f3ff;border-co
 .la-out-original-hidden{display:none!important}
 .la-inbound-destination{font-weight:700}.la-inbound-current{margin-top:7px}.la-inbound-guidance{margin-top:5px;color:var(--accent,#286bdd)}
 .la-location-card{display:block;width:100%;font-family:inherit;border:1px solid transparent;text-align:left;cursor:pointer;touch-action:manipulation;overflow-wrap:anywhere}.la-location-card:hover{border-color:var(--accent,#286bdd)}.la-location-card:focus-visible{outline:3px solid #7ca8ef;outline-offset:2px}
-.la-out-location-row{flex-basis:100%;padding:9px 11px;background:var(--surface2,#f5f7fa);border:1px solid var(--border,#dce3ec);border-radius:10px}.la-out-location-heading{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12px;line-height:1.5;min-width:0}.la-out-location-label{font-size:11px;padding:2px 7px;color:var(--accent,#286bdd);background:var(--accent-bg,#eef6ff);border-radius:6px;overflow-wrap:anywhere}.la-out-quantity-line{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}.la-out-counter{display:flex;align-items:center;flex:none}.la-out-counter .qs-btn{min-width:34px;min-height:36px}.la-out-counter .qs-val{width:50px;min-height:36px}
+.la-out-location-row{flex-basis:100%;padding:9px 11px;background:var(--surface2,#f5f7fa);border:1px solid var(--border,#dce3ec);border-radius:10px}.la-out-location-heading{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12px;line-height:1.5;min-width:0}.la-out-location-label{font-size:11px;padding:2px 7px;color:var(--accent,#286bdd);background:var(--accent-bg,#eef6ff);border-radius:6px;overflow-wrap:anywhere}.la-out-location-scan{min-height:32px;padding:4px 8px;border:1px solid currentColor;font-weight:700;white-space:nowrap}.la-out-quantity-line{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}.la-out-counter{display:flex;align-items:center;flex:none}.la-out-counter .qs-btn{min-width:34px;min-height:36px}.la-out-counter .qs-val{width:50px;min-height:36px}
 .la-out-unit-edit{font-family:inherit;font-size:10px;color:var(--text3,#778294);border:1px solid var(--border,#dce3ec);border-radius:5px;background:var(--surface,#fff);padding:3px 6px;cursor:pointer}.la-out-unit-edit:focus-visible{outline:3px solid #7ca8ef;outline-offset:2px}
 .la-out-location-label{min-width:0;max-width:100%;min-height:30px;border:0;font-family:inherit;text-align:left;cursor:pointer;touch-action:manipulation}.la-out-location-label:focus-visible{outline:3px solid #7ca8ef;outline-offset:2px}
 .la-out-stock-empty .la-out-location-label { color: var(--red, #b73030); }
@@ -1336,7 +1336,7 @@ let locationScanTiming = null;
 
 function openCam(m, target = null) {
   scanMode=m;
-  locationScanMode = m === 'in' && !!target;
+  locationScanMode = (m === 'in' || m === 'out') && !!target;
   locationScanTarget = locationScanMode ? target : null;
   cameraScanBusy = false; continuousLastCode = ''; continuousEmptyFrames = 0;
   if(locationScanMode)locationScanTiming=null;
@@ -1520,15 +1520,16 @@ function updateLocationScanBadge() {
   const badge=document.getElementById('camBadge');
   const selection=locationScanTarget;
   const unit=selection.kind==='unitQty'?'낱개':selection.item.unitRows[selection.index]?.unitLabel||'묶음';
-  badge.textContent='📍 '+(selection.item.name||'신규 상품')+' · '+unit+' 위치 등록';
+  badge.textContent='📍 '+(selection.item.name||'신규 상품')+' · '+unit+(scanMode==='out'?' 출고 위치 선택':' 위치 등록');
   document.getElementById('camScanHint').textContent='위치 바코드 또는 QR 하나를 흰 테두리 안에 크게 맞춰 주세요';
   updateLocationScanControls();
 }
 async function chooseCameraLocationOnMap() {
   if(!locationScanMode||!locationScanTarget||cameraScanBusy)return;
   const selection=locationScanTarget;
+  const mode=scanMode;
   closeCam();
-  try{await LocationApp.chooseInboundLocationOnMap(selection);}
+  try{if(mode==='out')await LocationApp.chooseOutgoingLocationOnMap(selection);else await LocationApp.chooseInboundLocationOnMap(selection);}
   catch(error){showToast(error.message||String(error),'warn');}
 }
 function missingContinuousFrame() {
@@ -1798,7 +1799,7 @@ async function chooseScannedInventoryProduct(groups, barcode) {
 
 async function addScan(rawBarcode, m) {
   m = m || scanMode;
-  if (isLocationScan(rawBarcode)) { showToast('입고 품목 카드에서 보관 위치를 눌러 주세요.', 'warn'); return; }
+  if (isLocationScan(rawBarcode)) { showToast(m === 'out' ? '출고 품목 카드에서 위치 스캔을 눌러 주세요.' : '입고 품목 카드에서 보관 위치를 눌러 주세요.', 'warn'); return; }
   const barcode = inventoryBarcode(rawBarcode);
   if (!barcode || barcodePickerOpen) return;
   if (!cacheReady && sheetUrl) {
@@ -4546,18 +4547,25 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
     var layout = resolveLayout(options.layout);
     var indoorOnly = options.mode === 'floorOnly', outdoorOnly = options.mode === 'outdoorOnly', fixedPin = indoorOnly || outdoorOnly;
     if (!fixedPin && options.inboundAssignment) return pickInboundAssignment(options, layout);
+    var existingOnly = options.existingOnly === true;
     var existing = clone(options.existingLocations || []);
     var instructions = outdoorOnly ? '선택한 바깥 구역에서 새 핀 위치를 누르세요.' : indoorOnly ? '도면의 빈 공간을 한 번 누르세요.' : '렉은 번호와 선반 단을 선택하세요. 바닥과 창고 밖은 놓을 지점을 한 번 누르세요.';
     var dialog = modal(options.title || (fixedPin ? '핀 위치 선택' : '놓을 위치 선택'), options.description || instructions);
-    var guidance = fixedPin ? null : inboundGuidance(dialog, options, layout, choose);
+    var guidance = fixedPin || existingOnly ? null : inboundGuidance(dialog, options, layout, choose);
     var selected = null, selection = notice('', 'accent');
     var confirm = button('이 위치로 선택', function () { if (selected) dialog.close(selected); }, 'loc-btn loc-btn-primary');
     confirm.disabled = true; dialog.footer.append(cancelButton(dialog), confirm);
     function choose(location) {
+      if(existingOnly){
+        var source=existing.find(function(loc){return loc.id===location.id;});
+        if(!source){dialog.error('이 위치에 출고할 재고가 없습니다. 보관 중인 위치를 선택해 주세요.');return;}
+        location=descriptor(source);
+      }
       selected = location; showMap(); confirm.disabled = false;
       confirm.focus({preventScroll: true});
     }
     function chooseFloor(x, y) {
+      if(existingOnly){dialog.error('현재 상품이 보관된 핀을 선택해 주세요.');return;}
       if (outdoorOnly) { dialog.error('선택한 바깥 구역에서 새 핀 위치를 누르세요.'); return; }
       var issue = floorPlacementIssue(x, y, layout);
       if (issue) { dialog.error(issue); return; }
@@ -4570,7 +4578,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       if (lostSelection) { selected = null; confirm.disabled = true; }
       var count = existing.length;
       existing = existing.filter(function (loc) { return locationAvailable(loc, layout); });
-      if (!fixedPin) guidance = inboundGuidance(dialog, options, layout, choose);
+      if (!fixedPin && !existingOnly) guidance = inboundGuidance(dialog, options, layout, choose);
       var rack = shelfRackId && layout.racks.find(function (item) { return item.id === shelfRackId && !item.archived; });
       if (rack) { showShelf(rack, existing.filter(function (loc) { return loc.rackId === rack.id; }).map(function (loc) { return {location: loc}; })); return; }
       var lostRack = !!shelfRackId;
@@ -4591,21 +4599,30 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
       var entries = existing.filter(function (loc) { return loc.type !== 'unassigned'; }).map(function (loc) { return {location: loc}; });
       if (options.sourceLocation && !options.sourceLocation.orphan && options.sourceLocation.type !== 'unassigned' && locationAvailable(options.sourceLocation, layout)) entries.push({location: options.sourceLocation, assignmentOriginal: true});
       if (selected) entries.push({location: selected, assignmentNew: true});
-      map(dialog.body, {layout: layout, entries: entries, ignorePins: fixedPin, outdoorZoneId: options.outdoorZoneId,
+      map(dialog.body, {layout: layout, entries: entries, ignorePins: fixedPin, outdoorZoneId: options.outdoorZoneId, pinNumbers: existingOnly,
         onFloor: chooseFloor,
-        onOutdoor: indoorOnly ? null : function (zone, x, y) { choose(outdoorDescriptor(zone.id, x, y)); },
+        onOutdoor: indoorOnly ? null : function (zone, x, y) {
+          if(existingOnly){
+            var candidates=existing.filter(function(loc){return loc.type==='outdoor'&&loc.zoneId===zone.id;});
+            if(candidates.length===1)choose(candidates[0]);else dialog.error('현재 상품의 바깥 구역 핀을 선택해 주세요.');
+          }else choose(outdoorDescriptor(zone.id, x, y));
+        },
         onPin: function (loc) {
+          if(existingOnly){choose(loc);return;}
           var issue = loc.type === 'floor' && floorPlacementIssue(loc.x, loc.y, layout);
           if (issue) { dialog.error(issue); return; }
           choose(descriptor(loc));
         },
         onRack: function (rack, matches) {
           if (fixedPin) { dialog.error('선택한 바깥 구역에서 새 핀 위치를 누르세요. 핀은 렉 밖의 빈 공간에 찍어 주세요.'); return; }
+          if(existingOnly&&!matches.length){dialog.error('이 렉에 출고할 재고가 없습니다.');return;}
           showShelf(rack, matches);
         }
       });
-      if (selected) { selection.textContent = '새 위치: ' + label(selected, layout); dialog.body.appendChild(selection); }
-      if (!outdoorOnly) dialog.body.appendChild(button('바닥 중앙 선택', function () { chooseFloor(0.5, 0.5); }, 'loc-btn loc-btn-secondary loc-keyboard-floor'));
+      if (selected) { selection.textContent = (existingOnly?'꺼낸 곳: ':'새 위치: ') + label(selected, layout); dialog.body.appendChild(selection); }
+      if(existingOnly){
+        existing.filter(function(loc){return loc.type==='unassigned';}).forEach(function(loc){dialog.body.appendChild(button('위치 미등록 · '+quantityText(loc),function(){choose(loc);},'loc-btn loc-btn-secondary'));});
+      }else if (!outdoorOnly) dialog.body.appendChild(button('바닥 중앙 선택', function () { chooseFloor(0.5, 0.5); }, 'loc-btn loc-btn-secondary loc-keyboard-floor'));
     }
     showMap(); watchLayout(dialog, options.layoutSync, updateLayout); return dialog.promise;
   }
@@ -5866,7 +5883,7 @@ async function finishCameraScan(code) {
     document.getElementById('camManual').value='';
     try{
       if(!isLocationScan(code)){showToast('위치 바코드를 찍거나 도면에서 선택해 주세요.','warn');return;}
-      const assigned=await LocationApp.scanInboundLocation(code,locationScanTarget);
+      const assigned=target==='out'?await LocationApp.scanOutgoingLocation(code,locationScanTarget):await LocationApp.scanInboundLocation(code,locationScanTarget);
       if(session===cameraSession){
         if(assigned)closeCam();
         else if(isScanning)document.getElementById('camScanHint').textContent='다른 위치 라벨을 찍거나, 같은 위치면 카메라를 잠깐 뗐다가 다시 대 주세요.';
@@ -5877,7 +5894,7 @@ async function finishCameraScan(code) {
     return;
   }
   closeCam();
-  if(isLocationScan(code)){showToast('입고 품목 카드에서 보관 위치를 눌러 주세요.','warn');return;}
+  if(isLocationScan(code)){showToast(target==='out'?'출고 품목 카드에서 위치 스캔을 눌러 주세요.':'입고 품목 카드에서 보관 위치를 눌러 주세요.','warn');return;}
   if (target === 'prod') return LocationApp.scanProduct(code);
   return addScan(code, target);
 }
@@ -6369,7 +6386,7 @@ var LocationApp = (function () {
     if (!sameTotals && draft.selectedId && (totals.boxQty || totals.unitQty)) {
       allocations = [Object.assign({locationId: draft.selectedId}, totals)];
     }
-    if (draft.rowKey !== draftRowKey(row) || !sameTotals && !draft.selectedId || !outgoingAllocationsFit(state, allocations)) {
+    if (draft.rowKey !== draftRowKey(row) || Number.isSafeInteger(draft.scannedLayoutRevision) && draft.scannedLayoutRevision !== layout.revision || !sameTotals && !draft.selectedId || !outgoingAllocationsFit(state, allocations)) {
       draft.stale = true;
       return {allocations: draft.rowKey === draftRowKey(row) ? allocations : [], needsReview: true};
     }
@@ -6470,6 +6487,9 @@ var LocationApp = (function () {
         if(mode==='in'){
           var draft=drafts[draftKey('in',item,index)];
           if(draft&&draft.optionalInbound&&inboundKinds.some(function(kind){var choice=draft.optionalInbound[kind];return choice&&Number.isSafeInteger(choice.scannedLayoutRevision);}))planned.expectedLayoutRevision=layout.revision;
+        }else{
+          var outgoingDraft=drafts[draftKey('out',item,index)];
+          if(outgoingDraft&&Number.isSafeInteger(outgoingDraft.scannedLayoutRevision))planned.expectedLayoutRevision=outgoingDraft.scannedLayoutRevision;
         }
         // The server accepts one change per row and journals its receipt and movement separately.
         if (hasQuantity && relocations.length) planned.inboundRelocations = relocations;
@@ -6902,6 +6922,9 @@ var LocationApp = (function () {
     });
     decoratePending('out');
   }
+  function manualOutgoingKinds(draft) {
+    return draft && draft.operation ? (draft.manualOutgoingKinds || inboundKinds).slice() : [];
+  }
   function setOutgoingLocation(id, index, locationId, kind, value) {
     if (entryLocked() || picking) fail('위치 선택 또는 저장을 마친 뒤 수량을 바꿔 주세요.');
     var item = itemBy('out', id); if (!item) return;
@@ -6918,7 +6941,9 @@ var LocationApp = (function () {
     var selected = allocations.find(function (entry) { return entry.locationId === locationId; });
     if (!selected) { selected = {locationId: locationId, boxQty: 0, unitQty: 0}; allocations.push(selected); }
     selected[kind] = capped;
-    saveOutgoingAllocations(item, index, row, state, allocations);
+    var manualKinds = manualOutgoingKinds(drafts[draftKey('out', item, index)]);
+    if (!manualKinds.includes(kind)) manualKinds.push(kind);
+    saveOutgoingAllocations(item, index, row, state, allocations, null, undefined, manualKinds);
     return capped;
   }
   function setOutgoingTotal(item, index, kind, value) {
@@ -6942,10 +6967,11 @@ var LocationApp = (function () {
     var draft = drafts[draftKey('out', item, index)], otherKind = kind === 'boxQty' ? 'unitQty' : 'boxQty';
     var keepOther = draft && plan.allocations.some(function (entry) { return entry[otherKind] > 0; });
     requestedTotals[kind] = capped;
-    saveOutgoingAllocations(item, index, row, state, Array.from(entries.values()), keepOther ? null : requestedTotals);
+    var manualKinds = manualOutgoingKinds(draft).filter(function (entry) { return entry !== kind; });
+    saveOutgoingAllocations(item, index, row, state, Array.from(entries.values()), keepOther ? null : requestedTotals, undefined, manualKinds);
     return capped;
   }
-  function saveOutgoingAllocations(item, index, row, state, allocations, automaticTotals) {
+  function saveOutgoingAllocations(item, index, row, state, allocations, automaticTotals, scannedLayoutRevision, manualKinds) {
     allocations = allocations.filter(function (entry) { return entry.boxQty || entry.unitQty; });
     var totals = automaticTotals || allocations.reduce(function (sum, entry) { sum.boxQty += entry.boxQty; sum.unitQty += entry.unitQty; return sum; }, {boxQty: 0, unitQty: 0});
     var focusedId = document.activeElement && document.activeElement.id;
@@ -6956,6 +6982,8 @@ var LocationApp = (function () {
       var selectedId = allocations.length === 1 ? allocations[0].locationId : null;
       if (outgoingAllocationsFit(state, allocations)) setDraft('out', item, index, row, operation, selectedId);
       else drafts[key] = {rowKey: draftRowKey(row), operation: operation, selectedId: selectedId, stale: true};
+      if(Number.isSafeInteger(scannedLayoutRevision))drafts[key].scannedLayoutRevision=scannedLayoutRevision;
+      if(manualKinds)drafts[key].manualOutgoingKinds=manualKinds;
     } else delete drafts[key];
     updateConfirmBar('out'); decoratePending('out');
     var focused = focusedId && document.getElementById(focusedId); if (focused && focused.focus) focused.focus({preventScroll: true});
@@ -7166,14 +7194,21 @@ var LocationApp = (function () {
   function zoneForFloor(x,y) {
     return layout.floorZones.filter(function(zone){return !zone.archived&&x>=zone.x&&x<=zone.x+zone.width&&y>=zone.y&&y<=zone.y+zone.height;}).sort(function(a,b){return a.width*a.height-b.width*b.height||a.id.localeCompare(b.id);})[0];
   }
+  function locationEntryForCode(code){
+    var normalized=String(code).trim().toUpperCase();
+    var entry=locationBarcodeEntries(layout).find(function(record){return record.code===normalized||record.scanCode===normalized;});
+    if(!entry)fail('현재 도면에 없는 위치 바코드입니다. 라벨을 다시 출력해 주세요.');
+    return entry;
+  }
+  function matchesLocationBarcode(entry,loc){
+    if(entry.place)return loc.id===entry.place.id;
+    if(entry.outdoor)return loc.type==='outdoor'&&loc.zoneId===entry.outdoor.id;
+    if(loc.type!=='floor')return false;
+    var zone=zoneForFloor(loc.x,loc.y);return zone&&zone.id===entry.zone.id;
+  }
   function barcodeLocation(entry,state,kind) {
     if(entry.place)return descriptor(entry.place);
-    function inZone(loc){
-      if(entry.outdoor)return loc.type==='outdoor'&&loc.zoneId===entry.outdoor.id;
-      if(loc.type!=='floor')return false;
-      var zone=zoneForFloor(loc.x,loc.y);return zone&&zone.id===entry.zone.id;
-    }
-    var existing=state.locations.filter(function(loc){return isUsableInboundLocation(loc)&&inZone(loc);});
+    var existing=state.locations.filter(function(loc){return isUsableInboundLocation(loc)&&matchesLocationBarcode(entry,loc);});
     var sameUnit=existing.filter(function(loc){return loc[kind]>0;});
     if(sameUnit.length===1)return descriptor(sameUnit[0]);
     if(existing.length===1)return descriptor(existing[0]);
@@ -7220,9 +7255,7 @@ var LocationApp = (function () {
     if(entryLocked()||picking)fail('진행 중인 저장 또는 위치 선택을 먼저 마쳐 주세요.');
     var item=selection&&selection.item,selected=selection;
     if(!item||itemBy('in',item.id)!==item||!String(item.name||'').trim()||!item.unitRows[selected.index]||!inboundKinds.includes(selected.kind))fail('입고 품목의 위치를 다시 선택해 주세요.');
-    var scanCode=String(code).trim().toUpperCase();
-    var entry=locationBarcodeEntries(layout).find(function(record){return record.code===scanCode||record.scanCode===scanCode;});
-    if(!entry)fail('현재 도면에 없는 위치 바코드입니다. 라벨을 다시 출력해 주세요.');
+    var entry=locationEntryForCode(code);
     var initialRevision=layout.revision, endpoint=sheetUrl;
     picking=true;
     try{
@@ -7247,6 +7280,78 @@ var LocationApp = (function () {
       return C.viewLabel(destination,layout);
     }finally{picking=false;}
   }
+  function openOutgoingLocationScanner(item,index,kind){
+    if(entryLocked()||picking||itemBy('out',item.id)!==item)return;
+    openCam('out',{item:item,index:index,kind:kind});
+  }
+  function outgoingLocationQuantity(row,loc,kind,initial,automatic){
+    var unit=kind==='unitQty'?'낱개':row.unitLabel||'묶음';
+    var dialog=U.openDialog('출고 위치와 수량',row.name+' · '+unit);
+    dialog.body.appendChild(node('p','loc-notice loc-notice-accent',C.viewLabel(loc,layout)+' · 재고 '+loc[kind]+'개'));
+    dialog.body.appendChild(node('p','loc-note',automatic?'이 위치에서 꺼낸 수량으로 배정합니다.':'다른 위치에서 입력한 수량은 유지됩니다.'));
+    var line=node('label','loc-field'),input=node('input','loc-input');
+    line.appendChild(node('span','loc-field-label','출고 수량'));
+    input.type='number';input.min=0;input.max=loc[kind];input.step=1;input.inputMode='numeric';input.value=initial;
+    line.appendChild(input);dialog.body.appendChild(line);
+    function apply(){
+      var amount=Number(input.value);
+      if(input.value===''||!Number.isSafeInteger(amount)||amount<0||amount>loc[kind]){dialog.error('이 위치의 보유 수량 '+loc[kind]+'개 이내로 입력해 주세요.');return;}
+      dialog.close({quantity:amount});
+    }
+    var down=button('−',function(){input.value=Math.max(0,Number(input.value||0)-1);dialog.error('');},'loc-btn loc-btn-secondary');
+    var up=button('+',function(){input.value=Math.min(loc[kind],Number(input.value||0)+1);dialog.error('');},'loc-btn loc-btn-secondary');
+    var steps=node('div','loc-action-row');steps.append(down,up);dialog.body.appendChild(steps);
+    input.addEventListener('input',function(){dialog.error('');});
+    input.addEventListener('keydown',function(event){if(event.key==='Enter'){event.preventDefault();apply();}});
+    dialog.footer.append(button('취소',function(){dialog.close(null);},'loc-btn loc-btn-secondary'),button('출고 수량 배정',apply,'loc-btn loc-btn-primary'));
+    if(initial>loc[kind])dialog.error('입력한 전체 출고 수량이 이 위치의 재고보다 많습니다. 이 위치에서 꺼낸 수량을 확인해 주세요.');
+    input.focus({preventScroll:true});input.select();
+    return dialog.promise;
+  }
+  async function chooseOutgoingSource(selection,code){
+    if(!checked)fail('시트 연결을 먼저 확인해 주세요.');
+    if(entryLocked()||picking)fail('진행 중인 저장 또는 위치 선택을 먼저 마쳐 주세요.');
+    var item=selection&&selection.item,index=selection&&selection.index,kind=selection&&selection.kind;
+    if(!item||itemBy('out',item.id)!==item||!item.unitRows[index]||!inboundKinds.includes(kind)||kind==='unitQty'&&index!==looseUnitIndex(item))fail('출고 품목의 위치를 다시 선택해 주세요.');
+    if(code&&layout.temporary)fail('저장된 창고 도면을 먼저 확인해 주세요.');
+    var unit=item.unitRows[index],row=pendingRow(item,index,'out'),state=operationState(row),totals=target(item,index);
+    var endpoint=sheetUrl,revision=layout.revision,plan=outgoingPlan(item,index,row,state,totals);
+    if(plan.needsReview)fail(outgoingReviewMessage,'ALLOCATION_REQUIRED');
+    var draft=drafts[draftKey('out',item,index)],manualKinds=manualOutgoingKinds(draft),automatic=!manualKinds.includes(kind);
+    var candidates=state.locations.filter(function(loc){return !loc.orphan&&loc[kind]>0;});
+    if(code){
+      var entry=locationEntryForCode(code);
+      candidates=candidates.filter(function(loc){return matchesLocationBarcode(entry,loc);});
+      if(!candidates.length)fail(entry.label+'에 이 단위의 출고할 재고가 없습니다. 실제 보관 위치를 확인해 주세요.','INSUFFICIENT_LOCATION_STOCK');
+    }
+    if(!candidates.length)fail('출고할 수 있는 보관 위치가 없습니다.');
+    picking=true;
+    try{
+      var source=code&&candidates.length===1?candidates[0]:await liveUI('pickLocation',{layout:layout,existingOnly:true,existingLocations:candidates,title:'출고 위치 선택',description:code?'같은 구역에 여러 핀이 있습니다. 실제 꺼낸 위치를 선택하세요.':'현재 재고가 있는 위치를 선택해 주세요.'});
+      if(!source)return null;
+      source=candidates.find(function(loc){return loc.id===source.id;});
+      if(!source)fail('출고 위치가 변경되었습니다. 다시 선택해 주세요.');
+      var allocated=plan.allocations.find(function(entry){return entry.locationId===source.id;});
+      var initial=automatic?totals[kind]||1:allocated&&allocated[kind]||1;
+      var answer=await outgoingLocationQuantity(row,source,kind,initial,automatic);
+      if(!answer||entryLocked()||itemBy('out',item.id)!==item||item.unitRows[index]!==unit)return null;
+      var current=pendingRow(item,index,'out'),currentState=operationState(current);
+      if(endpoint!==sheetUrl||layout.revision!==revision||draftRowKey(current)!==draftRowKey(row)||currentState.revision!==state.revision||signature(current,target(item,index))!==signature(row,totals))fail('재고 또는 도면이 변경되었습니다. 출고 위치를 다시 선택해 주세요.','CONFLICT');
+      var allocations=clone(plan.allocations);
+      if(automatic)allocations.forEach(function(entry){entry[kind]=0;});
+      var selected=allocations.find(function(entry){return entry.locationId===source.id;});
+      if(!selected){selected={locationId:source.id,boxQty:0,unitQty:0};allocations.push(selected);}
+      selected[kind]=answer.quantity;
+      if(!outgoingAllocationsFit(currentState,allocations))fail('출고 위치의 재고가 변경되었습니다. 다시 확인해 주세요.','CONFLICT');
+      if(!manualKinds.includes(kind))manualKinds.push(kind);
+      saveOutgoingAllocations(item,index,current,currentState,allocations,null,code?revision:undefined,manualKinds);
+      item.selectedUnit=index;
+      showToast(C.viewLabel(source,layout)+' · '+answer.quantity+'개 출고 배정 (확정 전)','ok');
+      return C.viewLabel(source,layout);
+    }finally{picking=false;}
+  }
+  function scanOutgoingLocation(code,selection){return chooseOutgoingSource(selection,code);}
+  function chooseOutgoingLocationOnMap(selection){return chooseOutgoingSource(selection,null);}
   function refreshInboundConfirmSummary() {
     var bar = document.getElementById('cb-in-summary');
     if (!bar || !optionalInboundEnabled()) return;
@@ -7703,6 +7808,11 @@ var LocationApp = (function () {
   function outgoingControls(container, item, index, row, state) {
     var totals = target(item, index), plan = outgoingPlan(item, index, row, state, totals);
     var allocations = plan.allocations, stock = outgoingStock(state), looseIndex = looseUnitIndex(item);
+    function scanButton(kind, unitName, label) {
+      var scan = button(label || '위치 스캔', function () { return openOutgoingLocationScanner(item, index, kind); }, 'la-out-location-label la-out-location-scan');
+      scan.setAttribute('aria-label', unitName + ' 위치 바코드 스캔');
+      return scan;
+    }
     function hasQuantityAt(loc, kind) {
       return loc[kind] > 0 || plan.needsReview && !loc.orphan && allocations.some(function (entry) { return entry.locationId === loc.id && entry[kind] > 0; });
     }
@@ -7761,6 +7871,7 @@ var LocationApp = (function () {
         } else if (available.length > 1) {
           heading.appendChild(viewButton(C.viewLabel(available[0], layout) + ' 외 ' + (available.length - 1) + '곳'));
         }
+        if (stock[kind] > 0) heading.appendChild(scanButton(kind, unitName));
         unit.appendChild(heading);
         totalCounter(unit, kind, unitName);
         available.forEach(function (loc, locIndex) {
@@ -7780,6 +7891,10 @@ var LocationApp = (function () {
         container.appendChild(unit);
       });
     } else {
+      var scanActions = node('div', 'la-out-location-heading');
+      if (stock.boxQty > 0) scanActions.appendChild(scanButton('boxQty', row.unitLabel || '묶음', '포장 위치 스캔'));
+      if (index === looseIndex && stock.unitQty > 0) scanActions.appendChild(scanButton('unitQty', '낱개', '낱개 위치 스캔'));
+      if (scanActions.children.length) container.appendChild(scanActions);
       totalCounter(container, 'boxQty', row.unitLabel);
       if (index === looseIndex) totalCounter(container, 'unitQty', '기존 낱개');
       var sources = state.locations.filter(function (loc) { return !loc.orphan && (hasQuantityAt(loc, 'boxQty') || index === looseIndex && hasQuantityAt(loc, 'unitQty')); });
@@ -8195,7 +8310,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.22.6', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.23.1', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
@@ -9070,7 +9185,7 @@ var LocationApp = (function () {
   decorateReleaseInfo();
   hydrateDisplayCache();
   setTimeout(renderOutbox, 0);
-  return Object.freeze({buildTransaction: buildTransaction, scanProduct: scanProduct, registerBarcodelessInbound: registerBarcodelessInbound, scanInboundLocation:scanInboundLocation, chooseInboundLocationOnMap:chooseInboundLocationOnMap,
+  return Object.freeze({buildTransaction: buildTransaction, scanProduct: scanProduct, registerBarcodelessInbound: registerBarcodelessInbound, scanInboundLocation:scanInboundLocation, chooseInboundLocationOnMap:chooseInboundLocationOnMap, scanOutgoingLocation:scanOutgoingLocation, chooseOutgoingLocationOnMap:chooseOutgoingLocationOnMap,
     changeProductBarcode: function (request) { return submit(Object.assign({requestId: uuid()}, request), {suppressSaveToast: true}); }, refresh: refresh, manage: manage, view: view, retry: retry, allocate: choose, setOutgoingLocation: setOutgoingLocation, editWarehouseLayout: editWarehouseLayout,
     state: function () { return {enabled: enabled, checked: checked, layout: clone(layout), locationCapabilities: clone(locationCapabilities), drafts: clone(drafts), outbox: outbox ? clone(outbox) : null, busy: busy, locationHistory: clone(locationHistory), locationScanTiming: locationScanTiming ? clone(locationScanTiming) : null}; }});
 })();
