@@ -816,7 +816,7 @@ button.loc-shelf{cursor:pointer}.loc-shelf-occupied{background:#f5f3ff;border-co
 <!-- HISTORY -->
 <div class="content" id="view-hist" style="display:none">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
-    <div class="sec-label">오늘의 이력 <span id="hist-count" style="color:var(--text3)"></span></div>
+    <div class="sec-label">최근 7일 이력 <span id="hist-count" style="color:var(--text3)"></span></div>
     <button onclick="histFilter=null;renderHistory()" style="font-size:11px;color:var(--text3);background:none;border:none;cursor:pointer;font-family:var(--sans)">전체 보기</button>
   </div>
   <div id="hist-filter-badge" style="display:none;align-items:center;gap:8px;margin-bottom:8px">
@@ -957,20 +957,57 @@ button.loc-shelf{cursor:pointer}.loc-shelf-occupied{background:#f5f3ff;border-co
 // ═══════════════════════════════════════
 const DEFAULT_URL = 'https://pharmacy-proxy.asteria2hyun.workers.dev';
 let mode='in', scanMode='in', isScanning=false;
-let products  = JSON.parse(localStorage.getItem('phProducts') || '{}');
-let histLog   = JSON.parse(localStorage.getItem('phHistory')  || '[]');
+const corruptStorageKeys = new Set();
+const unbackedStorage = new Map();
+function preserveCorruptStorage(key,raw) {
+  try { localStorage.setItem(key + '_corrupt_' + Date.now(), raw); localStorage.removeItem(key); unbackedStorage.delete(key); return true; }
+  catch (_) { unbackedStorage.set(key,raw); return false; }
+}
+function readLocalJSON(key, fallback) {
+  let raw;
+  try {
+    raw = localStorage.getItem(key);
+    if (raw === null) return fallback;
+    const value = JSON.parse(raw);
+    if (!value || typeof value !== 'object' || Array.isArray(value) !== Array.isArray(fallback)) throw new Error('invalid stored data');
+    return value;
+  } catch (_) {
+    if (!corruptStorageKeys.has(key)) {
+      corruptStorageKeys.add(key);
+      if (raw != null) preserveCorruptStorage(key,raw);
+    }
+    return fallback;
+  }
+}
+let products  = readLocalJSON('phProducts', {});
+let histLog   = readLocalJSON('phHistory', []);
 const HISTORY_DAYS = 7;        // 이력을 며칠치 보여줄지 (일주일)
 const LOW_STOCK_DAYS = 2;      // 대시보드 재고주의: 최근 며칠 안에 소진된 것만 (누적 방지)
 const HISTORY_MAX  = 1500;     // 보존 한도(바쁜 날에도 일주일치 확보)
+const HISTORY_LOCAL_DAYS = 14;
 let sheetUrl  = localStorage.getItem('phSheetUrl') || DEFAULT_URL;
-let backData  = JSON.parse(localStorage.getItem('phBackData') || '{}');
+let backData  = readLocalJSON('phBackData', {});
 let allSheetProducts = []; // 검색용 전체 상품 목록
 let pendingIn=[], pendingOut=[];
 let searchCursor = {in:-1, out:-1};
 let cacheReady = false;
 let cacheEpoch = 0;   // 로컬 재고를 고칠 때마다 +1 — 뒤늦게 도착한 옛 getAll 응답을 버리는 기준
+let historyEpoch = 0;
 let jsonpSeq = 0;     // JSONP 콜백 이름 충돌 방지용 일련번호
 let _tt = null;
+
+function saveHistoryLocal(compact = false) {
+  const cutoff = Date.now() - HISTORY_LOCAL_DAYS * 86400000;
+  histLog = histLog.filter(r => r && new Date(r.time).getTime() >= cutoff)
+    .sort((a,b) => new Date(b.time) - new Date(a.time)).slice(0,HISTORY_MAX);
+  if(unbackedStorage.has('phHistory')&&!preserveCorruptStorage('phHistory',unbackedStorage.get('phHistory')))return false;
+  const stored=compact?histLog.slice(0, Math.min(200, Math.floor(histLog.length / 2))):histLog;
+  try { localStorage.setItem('phHistory', JSON.stringify(stored)); return true; }
+  catch (error) {
+    if (!compact && (error.name === 'QuotaExceededError' || error.code === 22 || error.code === 1014)) return saveHistoryLocal(true);
+    return false;
+  }
+}
 
 
 // ═══════════════════════════════════════
@@ -997,32 +1034,35 @@ function inventoryBarcode(raw) {
 }
 
 function init() {
+  saveHistoryLocal();
   goMode('in');
   updateSheetStatus();
   if (sheetUrl) document.getElementById('urlInput').value = sheetUrl;
   updateFileStatus();
   // 로컬 캐시 있으면 즉시 사용
-  const cached = localStorage.getItem('phProductCache');
-  if (cached) {
-    try { allSheetProducts = JSON.parse(cached); cacheReady = true; } catch(e) {}
-  }
+  const cached = readLocalJSON('phProductCache', []);
+  if (cached.length) { allSheetProducts = cached; cacheReady = true; }
   // 백그라운드로 최신 데이터 로드
   loadAllProducts();
   // 오늘 이력 시트에서 로드 (기기간 공유)
   loadTodayHistory();
+  if (corruptStorageKeys.size) showToast('기기에 저장된 일부 데이터를 읽지 못했습니다. 시트에서 다시 불러옵니다.', 'warn');
 }
 
 // ── 오늘 이력 시트에서 로드 (기기간 공유)
 async function loadTodayHistory() {
   if (!sheetUrl) return;
+  const endpoint=sheetUrl,epoch=historyEpoch;
   try {
     // 1) 최근 N일 이력을 서버에서(여러 기기 통합). 구버전 서버면 오늘치로 폴백
-    let data = await jsonpFetch(`${sheetUrl}?action=getRecentHistory&days=${HISTORY_DAYS}`);
+    let data = await jsonpFetch(`${endpoint}?action=getRecentHistory&days=${HISTORY_DAYS}`);
     let recent = data?.success && Array.isArray(data.history);
     if (!recent) {
-      data = await jsonpFetch(`${sheetUrl}?action=getTodayHistory`);
+      data = await jsonpFetch(`${endpoint}?action=getTodayHistory`);
     }
-    if (data?.success && data.history?.length) {
+    if(endpoint!==sheetUrl)return;
+    if(epoch!==historyEpoch){setTimeout(loadTodayHistory,0);return;}
+    if (data?.success && Array.isArray(data.history)) {
       // 서버가 권위를 갖는 구간(최근 N일 또는 오늘) 시작 자정 계산
       const c = new Date(); c.setHours(0, 0, 0, 0);
       if (recent) c.setDate(c.getDate() - (HISTORY_DAYS - 1));
@@ -1030,7 +1070,8 @@ async function loadTodayHistory() {
       // 그 구간 이전의 로컬 이력만 보존하고, 구간 내부는 서버 데이터로 교체
       const older = histLog.filter(r => new Date(r.time).getTime() < cutoff);
       histLog = [...data.history, ...older];
-      localStorage.setItem('phHistory', JSON.stringify(histLog));
+      saveHistoryLocal();
+      if (mode === 'hist') renderHistory();
       // 최신 이력 반영 후 대시보드가 떠 있으면 갱신(오늘 입출고·재고주의 날짜)
       if(document.getElementById('dash-in-count')) renderDashboard();
     }
@@ -1101,7 +1142,7 @@ async function loadAllProducts() {
   cacheReady = true;
 }
 
-function jsonpFetch(url) {
+function jsonpFetch(url, timeoutMs = 10000) {
   return new Promise((resolve, reject) => {
     // 같은 밀리초에 두 요청이 뜨면 이름이 겹쳐 앞 요청의 콜백이 덮어써진다 → 일련번호로 분리
     const cbName = 'cb_' + Date.now() + '_' + (++jsonpSeq);
@@ -1115,7 +1156,7 @@ function jsonpFetch(url) {
       delete window[cbName];
       if (document.head.contains(script)) document.head.removeChild(script);
       reject(new Error('jsonpFetch timeout'));
-    }, 10000);
+    }, timeoutMs);
 
     window[cbName] = function(data) {
       if (settled) return;
@@ -1142,6 +1183,20 @@ function jsonpFetch(url) {
     };
     document.head.appendChild(script);
   });
+}
+
+async function postJSONWithTimeout(endpoint,payload) {
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),20000);
+  try {
+    const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain'},redirect:'follow',body:JSON.stringify(payload),signal:controller.signal});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data?.message||'시트 저장 실패');
+    return data;
+  } catch(error) {
+    if(controller.signal.aborted)throw new Error('저장 결과를 확인하지 못했습니다. 시트에서 저장 여부를 확인해 주세요.');
+    throw error;
+  } finally {clearTimeout(timer);}
 }
 
 // ═══════════════════════════════════════
@@ -1220,11 +1275,13 @@ function onSearch(m, query) {
     ...Object.entries(backData).map(([bc, v]) => ({barcode: bc, name: v.name}))
   ];
 
-  // 중복 제거 (상품명 기준)
+  // 시트별 상품을 구분하고 시트에 있는 상품의 백데이터 복사본은 생략한다.
   const seen = new Set();
+  const sheetNames = new Set(allSheetProducts.map(p=>p.name));
   const unique = allSources.filter(p => {
-    if (!p.name || seen.has(p.name)) return false;
-    seen.add(p.name);
+    const key=inventoryProductKey(p);
+    if (!p.name || seen.has(key) || !(p.sheetName||p.sheet) && sheetNames.has(p.name) && !allSheetProducts.includes(p)) return false;
+    seen.add(key);
     return true;
   });
 
@@ -1235,20 +1292,19 @@ function onSearch(m, query) {
     if (name === q) score = 100;
     else if (name.startsWith(q)) score = 80;
     else if (name.includes(q)) score = 60;
-    // 단어 단위 검색
-    else if (q.split('').every(c => name.includes(c))) score = 30;
+    // 공백만 다른 상품명도 검색한다.
+    else if (name.replace(/\s/g,'').includes(q.replace(/\s/g,''))) score = 40;
     return { ...p, score };
   }).filter(p => p.score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, 12);
 
   drop.innerHTML = scored.length ? scored.map((p, i) => `
-    <div class="sd-item" id="sdi-${m}-${i}"
-      onclick="selectFromSearch('${m}','${esc(p.barcode||'')}','${esc(p.name)}')"
-      data-touch="selectFromSearch('${m}','${esc(p.barcode||'')}','${esc(p.name)}')">
+    <div class="sd-item" id="sdi-${m}-${i}">
       <div class="sd-name">${escHtml(p.name)}</div>
-      <div class="sd-bc">${p.barcode||'바코드없음'}</div>
+      <div class="sd-bc">${escHtml(p.barcode||'바코드없음')}${unique.filter(other=>other.name===p.name).length>1?' · '+escHtml(p.sheetName||p.sheet||'백데이터'):''}</div>
     </div>`).join('') : '<div class="sd-empty">검색 결과 없음</div>';
+  scored.forEach((p,i)=>document.getElementById(`sdi-${m}-${i}`).addEventListener('click',()=>selectFromSearch(m,p.barcode||'',p.name,inventoryProductKey(p))));
   if (m === 'in' && !exactInventoryName(nameQuery).length && !scored.some(p => p.score === 100)) {
     const register = document.createElement('button');
     register.type = 'button';
@@ -1282,7 +1338,7 @@ function onSearchKey(m, e) {
       register.click();
     } else if (cur >= 0) {
       const items = JSON.parse(drop.dataset.items||'[]');
-      if (items[cur]) selectFromSearch(m, items[cur].barcode||'', items[cur].name);
+      if (items[cur]) selectFromSearch(m, items[cur].barcode||'', items[cur].name,inventoryProductKey(items[cur]));
     } else if (m === 'in' && exactInventoryName(e.target.value).length) {
       LocationApp.registerBarcodelessInbound(e.target.value);
     }
@@ -1299,12 +1355,15 @@ function onSearchKey(m, e) {
   document.getElementById(`sdi-${m}-${cur}`)?.scrollIntoView({block:'nearest'});
 }
 
-function selectFromSearch(m, barcode, name) {
+function selectFromSearch(m, barcode, name, productKey) {
   const query = document.getElementById('search-'+m).value;
-  if (m === 'in' && tidyInventoryName(query).toLowerCase() === tidyInventoryName(name).toLowerCase() && exactInventoryName(query).length) {
+  const exactGroups=inventoryProductGroups(exactInventoryName(name));
+  const chosen=productKey && exactGroups.find(group=>group.key===productKey);
+  if (m === 'in' && tidyInventoryName(query).toLowerCase() === tidyInventoryName(name).toLowerCase() && exactInventoryName(query).length && (!chosen||exactGroups.length===1)) {
     return LocationApp.registerBarcodelessInbound(query);
   }
   clearInventorySearch(m);
+  if (chosen) return addPendingInventoryProduct(chosen, barcode, m, barcode?0:1);
   // 바코드 있으면 바코드로 스캔, 없으면 이름으로 직접 추가
   if (barcode) {
     addScan(barcode, m);
@@ -1709,8 +1768,23 @@ function runWasmLoop(video) {
   }
   detect();
 }
+function normalizeManualLocationCode(raw) {
+  const keys = Object.create(null);
+  const consonants = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+  const consonantKeys = ['r','r','s','e','e','f','a','q','q','t','t','d','w','w','c','z','x','v','g'];
+  const vowels = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ';
+  const vowelKeys = ['k','o','i','o','j','p','u','p','h','hk','ho','hl','y','n','nj','np','nl','b','m','ml','l'];
+  const finals = 'ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ';
+  const finalKeys = ['r','r','rt','s','sw','sg','e','f','fr','fa','fq','ft','fx','fv','fg','a','q','qt','t','t','d','w','c','z','x','v','g'];
+  for (const [chars, values, start] of [[consonants,consonantKeys,0x1100],[vowels,vowelKeys,0x1161],[finals,finalKeys,0x11a8]]) {
+    Array.from(chars).forEach((char,index) => { keys[char]=values[index];keys[String.fromCharCode(start+index)]=values[index]; });
+  }
+  const value=String(raw||'').trim();
+  const decoded=Array.from(value.normalize('NFD')).map(char=>keys[char]||char).join('').toUpperCase();
+  return /^LOC-/.test(decoded)?decoded:value;
+}
 function manualScan(){
-  const code=document.getElementById('camManual').value.trim();
+  const code=normalizeManualLocationCode(document.getElementById('camManual').value);
   if(!code)return; finishCameraScan(code);
 }
 
@@ -1916,7 +1990,7 @@ function renderPending(m) {
   emptyEl.style.display='none'; headerEl.style.display='flex';
   countEl.textContent=list.length+'개 품목';
   cbEl.classList.add('show');
-  document.getElementById('cb-'+m+'-summary').innerHTML=`<strong>${list.length}개 품목</strong> 처리 예정`;
+  updateConfirmBar(m);
 
   container.innerHTML = list.map(item=>{
     const selU = item.unitRows[item.selectedUnit];
@@ -2050,7 +2124,8 @@ function setExtra(m,id,val){
 }
 function updateConfirmBar(m){
   const list=m==='in'?pendingIn:pendingOut;
-  document.getElementById('cb-'+m+'-summary').innerHTML=`<strong>${list.length}개 품목</strong> 처리 예정`;
+  const active = list.filter(item => Number(item.extraUnits)>0 || item.unitRows.some(unit=>Number(unit.qty)>0)).length;
+  document.getElementById('cb-'+m+'-summary').textContent=active ? active+'개 품목 처리 예정' : '처리 예정 품목 없음';
 }
 function toggleAddPanel(m,id){
   const l=m==='in'?pendingIn:pendingOut;
@@ -2072,11 +2147,8 @@ async function addUnit(m,id){
   if(sheetUrl&&item.unitRows[0]?.rowIndex){
     const anchor=pendingSheetIdentity(item,item.unitRows[item.unitRows.length-1]);
     try{
-      const res=await fetch(sheetUrl,{method:'POST',headers:{'Content-Type':'text/plain'},
-        redirect:'follow',
-        body:JSON.stringify({action:'addUnitRow',originalRow:anchor,rowId:anchor.rowId,sheetName:anchor.sheetName,barcode:anchor.barcode,
-          name:item.name,unitLabel:val,afterRowIndex:anchor.rowIndex})});
-      const data=await res.json();
+      const data=await postJSONWithTimeout(sheetUrl,{action:'addUnitRow',originalRow:anchor,rowId:anchor.rowId,sheetName:anchor.sheetName,barcode:anchor.barcode,
+          name:item.name,unitLabel:val,afterRowIndex:anchor.rowIndex});
       if(!data.success)throw new Error(data.message);
       newRow.rowIndex=data.rowIndex;newRow.sheetName=data.sheetName||anchor.sheetName;newRow.rowId=data.products?.[0]?.rowId;
       await loadAllProducts();
@@ -2104,14 +2176,13 @@ async function editUnit(m,id,ui){
   if(sheetUrl && u.rowIndex && u.sheetName){
     showToast('단위 저장 중...','');
     try{
-      const response=await fetch(sheetUrl,{method:'POST',headers:{'Content-Type':'text/plain'},redirect:'follow',
-        body:JSON.stringify({action:'updateProduct', originalRow,rowId:u.rowId,sheetName:u.sheetName,rowIndex:u.rowIndex,
+      const data=await postJSONWithTimeout(sheetUrl,{action:'updateProduct', originalRow,rowId:u.rowId,sheetName:u.sheetName,rowIndex:u.rowIndex,
           barcode:(u.mainBarcode||item.barcode), name:item.name, unitLabel:nv,
-          stockBox:u.stockBox, stockUnit:u.stockUnit, memo:item.memo||''})});
-      const data=await response.json();if(!data.success)throw new Error(data.message);
+          stockBox:u.stockBox, stockUnit:u.stockUnit, memo:item.memo||''});
+      if(!data.success)throw new Error(data.message);
       showToast('✅ 단위 변경 저장됨','ok');
       loadAllProducts();
-    }catch(e){ showToast('저장 실패(이번 건만 적용)','warn'); }
+    }catch(e){ showToast(e.message||'저장 실패(이번 건만 적용)','warn'); }
   } else {
     showToast('단위 변경됨 (이번 건만)','ok');
   }
@@ -2124,12 +2195,10 @@ async function saveMemo(m,id){
   if(sheetUrl&&item.unitRows[0]?.rowIndex){
     const originalRow=pendingSheetIdentity(item,item.unitRows[0]);
     try{
-      const response=await fetch(sheetUrl,{method:'POST',headers:{'Content-Type':'text/plain'},
-        redirect:'follow',
-        body:JSON.stringify({action:'updateMemo',originalRow,rowId:originalRow.rowId,sheetName:originalRow.sheetName,rowIndex:originalRow.rowIndex,memo})});
-      const data=await response.json();if(!data.success)throw new Error(data.message);
+      const data=await postJSONWithTimeout(sheetUrl,{action:'updateMemo',originalRow,rowId:originalRow.rowId,sheetName:originalRow.sheetName,rowIndex:originalRow.rowIndex,memo});
+      if(!data.success)throw new Error(data.message);
       showToast('📌 참고사항 저장됨','ok');
-    }catch(e){showToast('저장 실패','err');}
+    }catch(e){showToast(e.message||'저장 실패','err');}
   } else {
     showToast('📌 참고사항 저장됨','ok');
   }
@@ -2381,7 +2450,7 @@ async function commitAll(m) {
       extraUnits:item.extraUnits||0,time:now.toISOString()});
     if(histLog.length>HISTORY_MAX)histLog.pop();
   }
-  localStorage.setItem('phHistory',JSON.stringify(histLog));
+  saveHistoryLocal();
 
   // 로컬 캐시 stockBox/stockUnit 즉시 업데이트 (취소 시 역산 기준값 유지)
   for(const rec of records){
@@ -2441,6 +2510,21 @@ async function commitAll(m) {
 // ═══════════════════════════════════════
 // HISTORY
 // ═══════════════════════════════════════
+function historyRecordKey(record) {
+  if (record.id != null && record.id !== '') return 'id:' + record.id;
+  return JSON.stringify([record.locationRequestId || record.requestId || '', record.legacyHistoryIds || record.legacyHistoryId || '', record.rowId || '', record.sheetName || '', record.name, record.barcode, record.time, record.type, record.unitRows || [], record.extraUnits || 0]);
+}
+function findHistoryRecord(key) {
+  if (typeof key === 'number') return histLog[key];
+  const matches = histLog.filter(record => historyRecordKey(record) === key);
+  return matches.length === 1 ? matches[0] : null;
+}
+function historyCancelText(record) {
+  const time = new Date(record.time).toLocaleString('ko-KR');
+  const quantities = (record.unitRows || []).filter(unit => Number(unit.qty)>0).map(unit => (unit.display || unit.unitLabel || '묶음') + ' ' + unit.qty + '개');
+  if (Number(record.extraUnits)>0) quantities.push('낱개 ' + record.extraUnits + '개');
+  return '[' + record.name + '] ' + time + ' ' + (record.type==='in'?'입고':'출고') + (quantities.length?' ' + quantities.join(', '):'');
+}
 function renderHistory() {
   const today=new Date().toDateString();
   const cutoff=Date.now()-HISTORY_DAYS*24*60*60*1000;
@@ -2462,26 +2546,25 @@ function renderHistory() {
   });
 
   const itemHtml=r=>{
-    const origIdx=histLog.findIndex(x=>x===r);
     const t=new Date(r.time).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});
     const sign=r.type==='in'?'+':'-';
     const unitStr=(r.unitRows||[]).map(u=>{
       const label=u.display||u.unitLabel||'';
-      return `<span style="color:var(--text2);font-size:11px">${label}</span> <span style="font-weight:800">${sign}${u.qty}</span>`;
+      return `<span style="color:var(--text2);font-size:11px">${escHtml(label)}</span> <span style="font-weight:800">${sign}${escHtml(u.qty)}</span>`;
     }).join(' &nbsp;·&nbsp; ');
-    const extraStr=r.extraUnits>0?` &nbsp;·&nbsp; <span style="color:var(--text2);font-size:11px">낱개</span> <span style="font-weight:800">${sign}${r.extraUnits}</span>`:'';
+    const extraStr=r.extraUnits>0?` &nbsp;·&nbsp; <span style="color:var(--text2);font-size:11px">낱개</span> <span style="font-weight:800">${sign}${escHtml(r.extraUnits)}</span>`:'';
     // 최종 재고 표시
     const finalStock = r.isUnit
       ? (r.newStockUnit !== undefined ? r.newStockUnit : r.newStock)
       : (r.unitRows?.[0]?.newStockBox !== undefined ? r.unitRows[0].newStockBox : r.newStock);
     const stockStr = finalStock !== undefined
-      ? `<div style="font-size:10px;color:var(--text3);margin-top:2px">재고 ${finalStock}</div>`
+      ? `<div style="font-size:10px;color:var(--text3);margin-top:2px">재고 ${escHtml(finalStock)}</div>`
       : '';
     return `<div class="hist-item">
-      <div class="hi-badge ${r.type}">${r.type==='in'?'📦':'📤'}</div>
+      <div class="hi-badge ${r.type==='in'?'in':'out'}">${r.type==='in'?'📦':'📤'}</div>
       <div class="hi-body"><div class="hi-name">${escHtml(r.name)}</div><div class="hi-meta">${t}${r.type==='in'?' · 입고':' · 출고'}</div></div>
-      <div class="hi-qty ${r.type}" style="text-align:right;line-height:1.8">${unitStr}${extraStr}${stockStr}</div>
-      <button class="hist-cancel-btn" onclick="cancelHistory(${origIdx})" title="취소">✕</button>
+      <div class="hi-qty ${r.type==='in'?'in':'out'}" style="text-align:right;line-height:1.8">${unitStr}${extraStr}${stockStr}</div>
+      <button class="hist-cancel-btn" data-hist-id="${escHtml(historyRecordKey(r))}" title="취소">✕</button>
     </div>`;
   };
 
@@ -2489,14 +2572,15 @@ function renderHistory() {
     <div style="position:sticky;top:0;z-index:1;padding:6px 14px;background:var(--surface2);font-size:11px;font-weight:700;color:var(--text2);border-bottom:1px solid var(--border)">${date} <span style="color:var(--text3);font-weight:500">${items.length}건</span></div>
     ${items.map(itemHtml).join('')}
   `).join('');
+  el.querySelectorAll('.hist-cancel-btn').forEach(button => button.addEventListener('click', () => cancelHistory(button.dataset.histId)));
 }
 
-async function cancelHistory(idx) {
-  const r=histLog[idx];
+async function cancelHistory(key) {
+  const r=findHistoryRecord(key);
   if(!r){showToast('이력 없음','err');return;}
-  if(!confirm(`[${r.name}] ${r.type==='in'?'입고':'출고'}를 취소하고 재고를 원상복구할까요?`)) return;
+  if(!confirm(historyCancelText(r)+'를 취소하고 재고를 원상복구할까요?')) return;
   const reverseType=r.type==='in'?'out':'in';
-  const records=[];
+  const records=[], updates=[];
 
   for(const u of (r.unitRows||[])){
     if(!u.qty) continue;
@@ -2512,7 +2596,7 @@ async function cancelHistory(idx) {
       ? u.prevStockBox
       : (reverseType==='in' ? prevStockBox+u.qty : Math.max(0, prevStockBox-u.qty));
 
-    if(matchRow) matchRow.stockBox = newStockBox; // 로컬캐시 즉시 반영
+    if(matchRow) updates.push({row:matchRow,kind:'stockBox',value:newStockBox});
     records.push({
       rowIndex: u.rowIndex || matchRow?.rowIndex || null,
       barcode: r.barcode||matchRow?.barcode||'',
@@ -2529,24 +2613,22 @@ async function cancelHistory(idx) {
     const matchRow=allSheetProducts.find(p=>p.name===r.name);
     const stockUnit=matchRow?.stockUnit||0;
     const newStockUnit=reverseType==='in'?stockUnit+r.extraUnits:Math.max(0,stockUnit-r.extraUnits);
-    if(matchRow) matchRow.stockUnit=newStockUnit;
+    if(matchRow) updates.push({row:matchRow,kind:'stockUnit',value:newStockUnit});
     records.push({rowIndex:matchRow?.rowIndex||null,barcode:r.barcode||'',name:r.name,
       unitLabel:'낱개',type:reverseType,qty:r.extraUnits,unitQty:1,
       prevStockBox:0,newStockBox:0,prevStockUnit:stockUnit,newStockUnit,isUnit:true,
       time:new Date().toISOString()});
   }
 
-  histLog.splice(idx,1);
-  localStorage.setItem('phHistory',JSON.stringify(histLog));
-
   if(sheetUrl&&records.length){
     try{
-      const res=await fetch(sheetUrl,{method:'POST',headers:{'Content-Type':'text/plain'},redirect:'follow',
-        body:JSON.stringify({action:'batchUpdate',records})});
-      const d=await res.json();
-      if(!d.success) showToast('시트 업데이트 실패','err');
-    }catch(e){showToast('시트 연결 오류','err');}
+      const d=await postJSONWithTimeout(sheetUrl,{action:'batchUpdate',records});
+      if(!d.success)throw new Error(d.message||'시트 업데이트 실패');
+    }catch(e){showToast(e.message||'시트 연결 오류','err');return;}
   }
+  updates.forEach(update=>update.row[update.kind]=update.value);
+  const index=histLog.indexOf(r);if(index>=0)histLog.splice(index,1);
+  saveHistoryLocal();
   showToast(`✅ ${r.name} ${r.type==='in'?'입고':'출고'} 취소 완료`,'ok');
   renderHistory();
   persistProductCache();   // 이전엔 정의도 없는 buildLocalCache()를 불러 아래 대시보드 갱신이 실행되지 않았다
@@ -2621,7 +2703,7 @@ function renderDashboard() {
   if(!inEl) return;
 
   const today = new Date().toDateString();
-  const logs = JSON.parse(localStorage.getItem('phHistory') || '[]');
+  const logs = histLog.filter(r => r && !r.canceled && !r.isCancellation && !r.undoOf);
 
   // 1. 오늘 입고/출고 품목수
   const todayIn = new Set(logs.filter(r=>r.type==='in'&&new Date(r.time).toDateString()===today).map(r=>r.name));
@@ -2632,7 +2714,7 @@ function renderDashboard() {
   // 2. 재고주의: 완전 품절(박스 0 + 낱개 0) 중 "최근 LOW_STOCK_DAYS일 안에 출고된 것"만.
   //    예전에 소진된 품목까지 다 세면 숫자가 계속 누적되기만 해서 최근 것만 남긴다.
   // allSheetProducts가 로드됐으면 실시간, 아니면 캐시 기반
-  const cachedProducts = JSON.parse(localStorage.getItem('phProductCache') || '[]');
+  const cachedProducts = readLocalJSON('phProductCache', []);
   const productsToCheck = allSheetProducts.length > 0 ? allSheetProducts : cachedProducts;
   const lowCutoff = Date.now() - LOW_STOCK_DAYS*24*60*60*1000;
   const lowItems = productsToCheck
@@ -2838,12 +2920,10 @@ async function saveProdEdit(barcode, name) {
   if (modal) modal._modalSaving = true;
   try{
     if (inventoryBarcode(newBarcode) !== inventoryBarcode(p.barcode)) await verifyNewBarcode(newBarcode, p);
-    const res = await fetch(sheetUrl,{method:'POST',headers:{'Content-Type':'text/plain'},
-      body:JSON.stringify({action:'updateProduct',rowIndex:p.rowIndex,rowId:p.rowId,originalRow:pendingSheetIdentity({name:p.name,barcode:p.barcode},p),
+    const d = await postJSONWithTimeout(sheetUrl,{action:'updateProduct',rowIndex:p.rowIndex,rowId:p.rowId,originalRow:pendingSheetIdentity({name:p.name,barcode:p.barcode},p),
         sheetName:p.sheetName||p.sheet||'',
         name:newName,barcode:newBarcode,unitLabel:newUnit,
-        stockBox:newStockBox,stockUnit:newStockUnit,memo:newMemo})});
-    const d = await res.json();
+        stockBox:newStockBox,stockUnit:newStockUnit,memo:newMemo});
     if(d.success){
       p.name=newName; p.barcode=newBarcode; p.unitLabel=newUnit;
       p.stockBox=newStockBox; p.stockUnit=newStockUnit; p.memo=newMemo;
@@ -2854,7 +2934,7 @@ async function saveProdEdit(barcode, name) {
     } else {
       showToast('저장 실패: '+(d.message||''),'err');
     }
-  }catch(e){showToast('저장 오류','err');}
+  }catch(e){showToast(e.message||'저장 오류','err');}
   finally { if (modal) modal._modalSaving = false; }
 }
 
@@ -2875,8 +2955,8 @@ function showToast(msg,type=''){
   el.textContent=msg; el.className='toast show'+(type?' '+type:'');
   clearTimeout(_tt); _tt=setTimeout(()=>{el.className='toast'},3200);
 }
-function escHtml(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
-function esc(s){return String(s||'').replace(/'/g,"\\'").replace(/"/g,'\\"')}
+function escHtml(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function esc(s){return escHtml(JSON.stringify(String(s??'')).slice(1,-1).replace(/'/g,"\\'"))}
 
 
 /* location-release-scripts:start */
@@ -5830,7 +5910,8 @@ function findProductBarcodeRows(raw) {
 function getVisibleProductRows(query) {
   const text = String(query || '').trim();
   const rows = productBarcodeQuery && productBarcodeQuery === text ? findProductBarcodeRows(text) : searchProductText(text);
-  return prodLowFilter ? rows.filter(row => row.stockBox === 0 && (row.stockUnit || 0) === 0) : rows;
+  const visible=prodLowFilter ? rows.filter(row => row.stockBox === 0 && (row.stockUnit || 0) === 0) : rows;
+  return visible.slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ko',{numeric:true,sensitivity:'base'}));
 }
 
 function updateProductSearchClear(query) {
@@ -6073,11 +6154,8 @@ async function openBarcodeAudit() {
 }
 
 async function postProductBarcodeChange(payload) {
-  const response = await fetch(sheetUrl, {
-    method: 'POST', headers: {'Content-Type': 'text/plain'}, body: JSON.stringify(payload)
-  });
-  const result = await response.json();
-  if (!response.ok || !result?.success) throw new Error(result?.message || '바코드 변경을 저장하지 못했습니다.');
+  const result = await postJSONWithTimeout(sheetUrl,payload);
+  if (!result?.success) throw new Error(result?.message || '바코드 변경을 저장하지 못했습니다.');
   return result;
 }
 
@@ -6091,6 +6169,12 @@ var LocationApp = (function () {
   var layout = C.defaultLayout(), drafts = Object.create(null), prompted = Object.create(null);
   var locationHistory = [], busy = false, picking = false, autoScheduled = false, editTarget = null, checkingInboundSpots = false;
   var OUTBOX_KEY = 'phLocationOutbox', outbox = null, outboxCorrupt = false;
+  var draftTabId='';
+  try {
+    draftTabId=sessionStorage.getItem('phPendingDraftTab')||uuid();
+    sessionStorage.setItem('phPendingDraftTab',draftTabId);
+  } catch (_) { draftTabId=''; }
+  var PENDING_DRAFT_KEY = 'phPendingDraft' + (draftTabId?'_'+draftTabId:''), savedPendingDraft = readLocalJSON(PENDING_DRAFT_KEY, {}), draftRestorePending = !!savedPendingDraft.endpoint, draftStorageWarning = false;
   var AUTO_INBOUND_KEY = 'phAutoInboundLocation', autoInboundLocation = false;
   var DISPLAY_CACHE_KEY = 'phLocationDisplayCache', loadingProducts = null, loadingEndpoint = '', activeEndpoint = sheetUrl;
   var inventoryRefreshTimer = null;
@@ -6168,6 +6252,62 @@ var LocationApp = (function () {
   function key(p) { return sheet(p) + ':' + (rowId(p) || [p.name, p.unitLabel, p.barcode || ''].join('|')); }
   function draftRowKey(p) { return p.isNew ? [sheet(p), 'new:' + p.clientDraftId, p.unitLabel || '', p.barcode || ''].join('|') : key(p); }
   function draftKey(mode, item, index) { return mode + ':' + item.id + ':' + index; }
+  function persistPendingDraft(retried) {
+    if (draftRestorePending) return true;
+    try {
+      if (!pendingIn.length && !pendingOut.length) { localStorage.removeItem(PENDING_DRAFT_KEY); return true; }
+      var units = {}, savedDrafts = {};
+      ['in','out'].forEach(function(mode){list(mode).forEach(function(item){item.unitRows.forEach(function(unit,index){
+        var id=draftKey(mode,item,index), row;
+        try{row=pendingRow(item,index,mode);}catch(_){}
+        units[id]={newId:newUnitIds.get(unit),rowKey:row&&draftRowKey(row),revision:row&&row.locationState&&row.locationState.revision};
+        if(drafts[id])savedDrafts[id]=drafts[id];
+      });});});
+      var submitted = outbox && outbox.context && outbox.context.mode ? {requestId:outbox.payload.requestId,mode:outbox.context.mode,items:outbox.context.items||[]} : null;
+      localStorage.setItem(PENDING_DRAFT_KEY,JSON.stringify({version:1,endpoint:sheetUrl,layoutRevision:layout.revision,time:Date.now(),in:pendingIn,out:pendingOut,drafts:savedDrafts,units:units,submitted:submitted}));
+      draftStorageWarning=false;
+      return true;
+    } catch (_) {
+      if(!retried&&saveHistoryLocal(true))return persistPendingDraft(true);
+      if(!draftStorageWarning){draftStorageWarning=true;showToast('기기 저장 공간이 부족해 현재 목록을 복원용으로 저장하지 못했습니다.', 'warn');}
+      return false;
+    }
+  }
+  function validPendingItems(items) {
+    return Array.isArray(items)&&items.every(function(item){return item&&Number.isSafeInteger(item.id)&&item.id>0&&typeof item.name==='string'&&Array.isArray(item.unitRows)&&item.unitRows.length&&item.unitRows.every(function(unit){return unit&&typeof unit.unitLabel==='string'&&Number.isSafeInteger(unit.qty)&&unit.qty>=0&&Number.isSafeInteger(unit.stockBox)&&Number.isSafeInteger(unit.stockUnit);})&&Number.isSafeInteger(item.extraUnits)&&item.extraUnits>=0;});
+  }
+  function restorePendingDraft() {
+    if (!draftRestorePending || !checked || !enabled) return;
+    var saved=savedPendingDraft;
+    if(saved.endpoint!==sheetUrl){
+      PENDING_DRAFT_KEY+='_'+productCacheHash(sheetUrl);
+      saved=readLocalJSON(PENDING_DRAFT_KEY,{});
+      if(saved.endpoint!==sheetUrl){draftRestorePending=false;savedPendingDraft={};showToast('이전 시트의 미확정 목록은 별도로 보관했습니다.','warn');return;}
+    }
+    draftRestorePending=false;savedPendingDraft={};
+    if(saved.version!==1||!validPendingItems(saved.in)||!validPendingItems(saved.out)||!saved.units||!saved.drafts){localStorage.removeItem(PENDING_DRAFT_KEY);return;}
+    if(saved.submitted&&(!outbox||outbox.payload.requestId!==saved.submitted.requestId)){
+      var submittedMode=saved.submitted.mode,submittedItems=saved.submitted.items||[];
+      if(submittedMode==='in'||submittedMode==='out')saved[submittedMode]=saved[submittedMode].filter(function(item){return !submittedItems.includes(String(item.id));});
+    }
+    if(!saved.in.length&&!saved.out.length){persistPendingDraft();return;}
+    if(!confirm('확정 안 된 입고 '+saved.in.length+'개 품목 · 출고 '+saved.out.length+'개 품목을 복원할까요?')){persistPendingDraft();return;}
+    ['in','out'].forEach(function(mode){
+      var restored=saved[mode].filter(function(item){return !list(mode).some(function(existing){return existing.id===item.id;});});
+      if(mode==='in')pendingIn=restored.concat(pendingIn);else pendingOut=restored.concat(pendingOut);
+      restored.forEach(function(item){
+        lastPendingScanId=Math.max(lastPendingScanId,item.id);
+        item.unitRows.forEach(function(unit,index){
+          var id=draftKey(mode,item,index),prior=saved.units[id]||{},row;
+          if(prior.newId)newUnitIds.set(unit,prior.newId);
+          if(saved.drafts[id])drafts[id]=saved.drafts[id];
+          try{row=pendingRow(item,index,mode);}catch(_){}
+          if(!row||prior.rowKey!==draftRowKey(row)||prior.revision!==(row.locationState&&row.locationState.revision)||saved.layoutRevision!==layout.revision)item.restoreReview=true;
+        });
+      });
+    });
+    renderPending('in');renderPending('out');
+  }
   function count(n) { n = Number(n || 0); if (!Number.isSafeInteger(n) || n < 0) fail('수량은 0 이상의 정수로 입력해 주세요.'); return n; }
   function entryLocked() { return busy || !!outbox || outboxCorrupt; }
   function looseUnitIndex(item) {
@@ -6354,6 +6494,7 @@ var LocationApp = (function () {
               draft.rowKey = draftRowKey(row);
               draft.operation.allocations = allocations;
               draft.selectedId = allocations.length === 1 ? allocations[0].locationId : null;
+              delete draft.outgoingTotalPlans;
               outgoingPlan(item, index, row, state, totals);
             } else if (draft.optionalInbound && !draft.stale) {
               // An explicit receipt destination is independent of the stored stock's position.
@@ -6505,7 +6646,11 @@ var LocationApp = (function () {
   function storeOutbox(value) {
     if (value) {
       try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(value)); }
-      catch (_) { fail('저장 요청을 기기에 보관하지 못했습니다. 브라우저 저장 공간을 확인한 뒤 다시 시도해 주세요.', 'LOCAL_STORAGE_FAILED'); }
+      catch (_) {
+        saveHistoryLocal(true);
+        try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(value)); }
+        catch (_) { fail('저장 요청을 기기에 보관하지 못했습니다. 브라우저 저장 공간을 확인한 뒤 다시 시도해 주세요.', 'LOCAL_STORAGE_FAILED'); }
+      }
       outbox = value;
       return true;
     }
@@ -6558,7 +6703,8 @@ var LocationApp = (function () {
     persistLocationHistory();
   }
   function persistLocationHistory() {
-    try { localStorage.setItem('phHistory', JSON.stringify(histLog)); } catch (_) {}
+    historyEpoch++;
+    saveHistoryLocal();
   }
   function receive(data, inventoryRead) {
     if (!data || !data.success) return;
@@ -6718,6 +6864,7 @@ var LocationApp = (function () {
       }
       if (data.retryable !== true && data.code !== 'SAVE_UNCERTAIN' && data.code !== 'BUSY') {
         storeOutbox(null);
+        persistPendingDraft();
         var layoutConflict = current.payload.action === 'saveWarehouseLayout' &&
           (data.code === 'LAYOUT_REVISION_CONFLICT' || data.code === 'CONFLICT');
         var reviewError = data.code === 'INVENTORY_REVIEW_REQUIRED' || data.code === 'INVENTORY_REVIEW_STALE';
@@ -6752,6 +6899,7 @@ var LocationApp = (function () {
     assertWritable();
     if (endpoint !== sheetUrl) fail('재고 시트 연결이 바뀌었습니다.', 'ENDPOINT_CHANGED');
     storeOutbox({version: 1, endpoint: endpoint, payload: clone(payload), context: context || {}, createdAt: new Date().toISOString()});
+    if(!persistPendingDraft())try{localStorage.removeItem(PENDING_DRAFT_KEY);}catch(_){}
     return sendStored();
   }
   async function retry() {
@@ -6793,7 +6941,7 @@ var LocationApp = (function () {
     if (!previousLocationsRequests[cacheKey]) {
       var url = endpoint + '?action=getPreviousLocations&row=' + encodeURIComponent(JSON.stringify(expected)) + '&expectedRevision=' + revision;
       if (kind) url += '&quantityKind=' + encodeURIComponent(kind);
-      previousLocationsRequests[cacheKey] = Promise.resolve().then(function () { return jsonpFetch(url); });
+      previousLocationsRequests[cacheKey] = Promise.resolve().then(function () { return jsonpFetch(url, 20000); });
     }
     var request = previousLocationsRequests[cacheKey];
     return request.then(function (data) {
@@ -6925,6 +7073,9 @@ var LocationApp = (function () {
   function manualOutgoingKinds(draft) {
     return draft && draft.operation ? (draft.manualOutgoingKinds || inboundKinds).slice() : [];
   }
+  function outgoingTotalPlans(draft) {
+    return draft && draft.outgoingTotalPlans ? clone(draft.outgoingTotalPlans) : {};
+  }
   function setOutgoingLocation(id, index, locationId, kind, value) {
     if (entryLocked() || picking) fail('위치 선택 또는 저장을 마친 뒤 수량을 바꿔 주세요.');
     var item = itemBy('out', id); if (!item) return;
@@ -6941,9 +7092,10 @@ var LocationApp = (function () {
     var selected = allocations.find(function (entry) { return entry.locationId === locationId; });
     if (!selected) { selected = {locationId: locationId, boxQty: 0, unitQty: 0}; allocations.push(selected); }
     selected[kind] = capped;
-    var manualKinds = manualOutgoingKinds(drafts[draftKey('out', item, index)]);
+    var previous = drafts[draftKey('out', item, index)], manualKinds = manualOutgoingKinds(previous), totalPlans = outgoingTotalPlans(previous);
+    delete totalPlans[kind];
     if (!manualKinds.includes(kind)) manualKinds.push(kind);
-    saveOutgoingAllocations(item, index, row, state, allocations, null, undefined, manualKinds);
+    saveOutgoingAllocations(item, index, row, state, allocations, null, undefined, manualKinds, totalPlans);
     return capped;
   }
   function setOutgoingTotal(item, index, kind, value) {
@@ -6967,11 +7119,12 @@ var LocationApp = (function () {
     var draft = drafts[draftKey('out', item, index)], otherKind = kind === 'boxQty' ? 'unitQty' : 'boxQty';
     var keepOther = draft && plan.allocations.some(function (entry) { return entry[otherKind] > 0; });
     requestedTotals[kind] = capped;
-    var manualKinds = manualOutgoingKinds(draft).filter(function (entry) { return entry !== kind; });
-    saveOutgoingAllocations(item, index, row, state, Array.from(entries.values()), keepOther ? null : requestedTotals, undefined, manualKinds);
+    var manualKinds = manualOutgoingKinds(draft).filter(function (entry) { return entry !== kind; }), totalPlans=outgoingTotalPlans(draft);
+    delete totalPlans[kind];
+    saveOutgoingAllocations(item, index, row, state, Array.from(entries.values()), keepOther ? null : requestedTotals, undefined, manualKinds, totalPlans);
     return capped;
   }
-  function saveOutgoingAllocations(item, index, row, state, allocations, automaticTotals, scannedLayoutRevision, manualKinds) {
+  function saveOutgoingAllocations(item, index, row, state, allocations, automaticTotals, scannedLayoutRevision, manualKinds, totalPlans) {
     allocations = allocations.filter(function (entry) { return entry.boxQty || entry.unitQty; });
     var totals = automaticTotals || allocations.reduce(function (sum, entry) { sum.boxQty += entry.boxQty; sum.unitQty += entry.unitQty; return sum; }, {boxQty: 0, unitQty: 0});
     var focusedId = document.activeElement && document.activeElement.id;
@@ -6984,6 +7137,7 @@ var LocationApp = (function () {
       else drafts[key] = {rowKey: draftRowKey(row), operation: operation, selectedId: selectedId, stale: true};
       if(Number.isSafeInteger(scannedLayoutRevision))drafts[key].scannedLayoutRevision=scannedLayoutRevision;
       if(manualKinds)drafts[key].manualOutgoingKinds=manualKinds;
+      if(totalPlans&&Object.keys(totalPlans).length)drafts[key].outgoingTotalPlans=totalPlans;
     } else delete drafts[key];
     updateConfirmBar('out'); decoratePending('out');
     var focused = focusedId && document.getElementById(focusedId); if (focused && focused.focus) focused.focus({preventScroll: true});
@@ -7284,22 +7438,26 @@ var LocationApp = (function () {
     if(entryLocked()||picking||itemBy('out',item.id)!==item)return;
     openCam('out',{item:item,index:index,kind:kind});
   }
-  function outgoingLocationQuantity(row,loc,kind,initial,automatic){
+  function outgoingLocationQuantity(row,loc,kind,initial,automatic,bounds){
     var unit=kind==='unitQty'?'낱개':row.unitLabel||'묶음';
     var dialog=U.openDialog('출고 위치와 수량',row.name+' · '+unit);
     dialog.body.appendChild(node('p','loc-notice loc-notice-accent',C.viewLabel(loc,layout)+' · 재고 '+loc[kind]+'개'));
-    dialog.body.appendChild(node('p','loc-note',automatic?'이 위치에서 꺼낸 수량으로 배정합니다.':'다른 위치에서 입력한 수량은 유지됩니다.'));
+    dialog.body.appendChild(node('p','loc-note',bounds?'전체 출고 수량 '+bounds.total+'개는 유지되며, 남는 수량은 다른 위치에 자동 배정됩니다.':automatic?'이 위치에서 꺼낸 수량으로 배정합니다.':'다른 위치에서 입력한 수량은 유지됩니다.'));
+    dialog.body.appendChild(node('p','loc-note','0개를 입력하면 이 위치의 배정이 해제됩니다.'));
     var line=node('label','loc-field'),input=node('input','loc-input');
     line.appendChild(node('span','loc-field-label','출고 수량'));
-    input.type='number';input.min=0;input.max=loc[kind];input.step=1;input.inputMode='numeric';input.value=initial;
+    var max=bounds?bounds.max:loc[kind],min=bounds?bounds.min:0;
+    input.type='number';input.min=0;input.max=max;input.step=1;input.inputMode='numeric';input.value=initial;
     line.appendChild(input);dialog.body.appendChild(line);
     function apply(){
       var amount=Number(input.value);
       if(input.value===''||!Number.isSafeInteger(amount)||amount<0||amount>loc[kind]){dialog.error('이 위치의 보유 수량 '+loc[kind]+'개 이내로 입력해 주세요.');return;}
+      if(amount>max){dialog.error('전체 출고 수량을 유지하려면 '+max+'개 이내로 배정해 주세요.');return;}
+      if(amount<min){dialog.error('남은 '+(min-amount)+'개를 꺼낼 위치가 부족합니다. 배정 수량을 다시 확인해 주세요.');return;}
       dialog.close({quantity:amount});
     }
     var down=button('−',function(){input.value=Math.max(0,Number(input.value||0)-1);dialog.error('');},'loc-btn loc-btn-secondary');
-    var up=button('+',function(){input.value=Math.min(loc[kind],Number(input.value||0)+1);dialog.error('');},'loc-btn loc-btn-secondary');
+    var up=button('+',function(){input.value=Math.min(max,Number(input.value||0)+1);dialog.error('');},'loc-btn loc-btn-secondary');
     var steps=node('div','loc-action-row');steps.append(down,up);dialog.body.appendChild(steps);
     input.addEventListener('input',function(){dialog.error('');});
     input.addEventListener('keydown',function(event){if(event.key==='Enter'){event.preventDefault();apply();}});
@@ -7307,6 +7465,31 @@ var LocationApp = (function () {
     if(initial>loc[kind])dialog.error('입력한 전체 출고 수량이 이 위치의 재고보다 많습니다. 이 위치에서 꺼낸 수량을 확인해 주세요.');
     input.focus({preventScroll:true});input.select();
     return dialog.promise;
+  }
+  function outgoingTotalBounds(totalPlan,state,source,kind) {
+    var reserved=0, available=0;
+    totalPlan.chosen.forEach(function(entry){if(entry.locationId!==source.id)reserved+=entry.qty;});
+    state.locations.forEach(function(loc){if(!loc.orphan&&loc.id!==source.id&&!totalPlan.chosen.some(function(entry){return entry.locationId===loc.id;}))available+=loc[kind];});
+    return {total:totalPlan.total,max:Math.min(source[kind],totalPlan.total-reserved),min:Math.max(0,totalPlan.total-reserved-available)};
+  }
+  function allocateOutgoingTotal(totalPlan,state,source,kind,quantity,allocations) {
+    var chosen=totalPlan.chosen.filter(function(entry){return entry.locationId!==source.id;});
+    chosen.push({locationId:source.id,qty:quantity});
+    var remaining=totalPlan.total-chosen.reduce(function(sum,entry){return sum+entry.qty;},0);
+    if(remaining<0)fail('전체 출고 수량보다 많이 배정되었습니다.');
+    var available={locations:state.locations.filter(function(loc){return !chosen.some(function(entry){return entry.locationId===loc.id;});})};
+    var needed={boxQty:0,unitQty:0};needed[kind]=remaining;
+    var automatic=automaticOutgoingAllocations(available,needed);
+    if(automatic.remaining[kind])fail('남은 '+automatic.remaining[kind]+'개를 꺼낼 위치가 부족합니다.');
+    allocations.forEach(function(entry){entry[kind]=0;});
+    function assign(locationId,qty){
+      var entry=allocations.find(function(value){return value.locationId===locationId;});
+      if(!entry){entry={locationId:locationId,boxQty:0,unitQty:0};allocations.push(entry);}
+      entry[kind]=qty;
+    }
+    chosen.forEach(function(entry){assign(entry.locationId,entry.qty);});
+    automatic.allocations.forEach(function(entry){assign(entry.locationId,entry[kind]);});
+    totalPlan.chosen=chosen;
   }
   async function chooseOutgoingSource(selection,code){
     if(!checked)fail('시트 연결을 먼저 확인해 주세요.');
@@ -7317,7 +7500,9 @@ var LocationApp = (function () {
     var unit=item.unitRows[index],row=pendingRow(item,index,'out'),state=operationState(row),totals=target(item,index);
     var endpoint=sheetUrl,revision=layout.revision,plan=outgoingPlan(item,index,row,state,totals);
     if(plan.needsReview)fail(outgoingReviewMessage,'ALLOCATION_REQUIRED');
-    var draft=drafts[draftKey('out',item,index)],manualKinds=manualOutgoingKinds(draft),automatic=!manualKinds.includes(kind);
+    var draft=drafts[draftKey('out',item,index)],manualKinds=manualOutgoingKinds(draft),automatic=!manualKinds.includes(kind),totalPlans=outgoingTotalPlans(draft);
+    var totalPlan=totalPlans[kind];
+    if(!totalPlan&&automatic&&totals[kind]>0)totalPlan={total:totals[kind],chosen:[]};
     var candidates=state.locations.filter(function(loc){return !loc.orphan&&loc[kind]>0;});
     if(code){
       var entry=locationEntryForCode(code);
@@ -7332,19 +7517,24 @@ var LocationApp = (function () {
       source=candidates.find(function(loc){return loc.id===source.id;});
       if(!source)fail('출고 위치가 변경되었습니다. 다시 선택해 주세요.');
       var allocated=plan.allocations.find(function(entry){return entry.locationId===source.id;});
-      var initial=automatic?totals[kind]||1:allocated&&allocated[kind]||1;
-      var answer=await outgoingLocationQuantity(row,source,kind,initial,automatic);
+      var bounds=totalPlan&&outgoingTotalBounds(totalPlan,state,source,kind);
+      var previous=totalPlan&&totalPlan.chosen.find(function(entry){return entry.locationId===source.id;});
+      var initial=bounds?(previous?previous.qty:bounds.max):automatic?1:allocated&&allocated[kind]||1;
+      var answer=await outgoingLocationQuantity(row,source,kind,initial,automatic,bounds);
       if(!answer||entryLocked()||itemBy('out',item.id)!==item||item.unitRows[index]!==unit)return null;
       var current=pendingRow(item,index,'out'),currentState=operationState(current);
       if(endpoint!==sheetUrl||layout.revision!==revision||draftRowKey(current)!==draftRowKey(row)||currentState.revision!==state.revision||signature(current,target(item,index))!==signature(row,totals))fail('재고 또는 도면이 변경되었습니다. 출고 위치를 다시 선택해 주세요.','CONFLICT');
       var allocations=clone(plan.allocations);
-      if(automatic)allocations.forEach(function(entry){entry[kind]=0;});
-      var selected=allocations.find(function(entry){return entry.locationId===source.id;});
-      if(!selected){selected={locationId:source.id,boxQty:0,unitQty:0};allocations.push(selected);}
-      selected[kind]=answer.quantity;
+      if(totalPlan){allocateOutgoingTotal(totalPlan,currentState,source,kind,answer.quantity,allocations);totalPlans[kind]=totalPlan;}
+      else {
+        if(automatic)allocations.forEach(function(entry){entry[kind]=0;});
+        var selected=allocations.find(function(entry){return entry.locationId===source.id;});
+        if(!selected){selected={locationId:source.id,boxQty:0,unitQty:0};allocations.push(selected);}
+        selected[kind]=answer.quantity;
+      }
       if(!outgoingAllocationsFit(currentState,allocations))fail('출고 위치의 재고가 변경되었습니다. 다시 확인해 주세요.','CONFLICT');
       if(!manualKinds.includes(kind))manualKinds.push(kind);
-      saveOutgoingAllocations(item,index,current,currentState,allocations,null,code?revision:undefined,manualKinds);
+      saveOutgoingAllocations(item,index,current,currentState,allocations,null,code?revision:undefined,manualKinds,totalPlans);
       item.selectedUnit=index;
       showToast(C.viewLabel(source,layout)+' · '+answer.quantity+'개 출고 배정 (확정 전)','ok');
       return C.viewLabel(source,layout);
@@ -7951,13 +8141,23 @@ var LocationApp = (function () {
     element.classList.add('la-out-original-hidden');
   }
   function decoratePending(mode) {
-    if (!enabled) return;
+    if (!enabled) { persistPendingDraft(); return; }
     var container = document.getElementById(mode + '-list'); if (!container) return;
     container.querySelectorAll('.la-owned').forEach(function (e) { e.remove(); });
     list(mode).forEach(function (item) {
       var card = document.getElementById('pi-' + item.id); if (!card) return;
       var head = node('div', 'la-owned la-item-tools');
       var units = card.querySelector('.pi-units'); if (units) units.insertBefore(head, units.firstChild);
+      if(item.restoreReview){
+        var restoredNotice=node('div','la-owned la-pending-sheet-review');
+        restoredNotice.appendChild(node('span','','복원된 품목의 재고 또는 도면이 바뀌었습니다.'));
+        restoredNotice.appendChild(button('최신 재고 확인',function(){
+          if(entryLocked())return;
+          if(!confirm('변경된 재고에 맞춰 위치 배정을 다시 계산할까요? 입력 수량은 유지됩니다.'))return;
+          item.unitRows.forEach(function(_,index){delete drafts[draftKey(mode,item,index)];});delete item.restoreReview;decoratePending(mode);
+        }));
+        (units||card).insertBefore(restoredNotice,(units||card).firstChild);
+      }
       var review = pendingSheetReview(mode, item, false);
       if (review) {
         var alert = node('div', 'la-owned la-pending-sheet-review');
@@ -8025,8 +8225,9 @@ var LocationApp = (function () {
       if (mode === 'out') showOutgoingIssues(units || card, item, outgoingIssues);
     });
     if (mode === 'in' && optionalInboundEnabled()) refreshInboundConfirmSummary();
-    else refreshSheetReviewCount(mode);
+    else { updateConfirmBar(mode); refreshSheetReviewCount(mode); }
     lockPendingControls();
+    persistPendingDraft();
   }
   function refreshSheetReviewCount(mode) {
     var summary = document.getElementById('cb-' + mode + '-summary');
@@ -8310,7 +8511,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.23.1', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.23.2', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
@@ -8327,13 +8528,13 @@ var LocationApp = (function () {
       if (checkingVersion || document.hidden || document.getElementById('la-new-version')) return;
       checkingVersion = true;
       try {
-        var url = new URL('index.html', window.location.href);
+        var url = new URL('version.json', window.location.href);
         url.searchParams.set('versionCheck', Date.now());
         var response = await fetch(url, {cache: 'no-store'});
         if (!response.ok) return;
-        var release = (await response.text()).match(/var version = '(v[\d.]+)'/);
-        if (!release || release[1] === version) return;
-        var banner = node('div', 'la-new-version', '새 버전이 있습니다. 새로고침해 주세요.');
+        var release = await response.json();
+        if (!release || typeof release.version!=='string' || release.version === version) return;
+        var banner = node('div', 'la-new-version', '새 버전이 있습니다. 확정 안 된 목록이 있으면 먼저 확정하고 새로고침해 주세요.');
         banner.id = 'la-new-version';
         banner.setAttribute('role', 'status');
         (document.querySelector('header') || document.body.firstElementChild).after(banner);
@@ -8369,7 +8570,7 @@ var LocationApp = (function () {
   }
   function decorateHistory() {
     if (!enabled) return;
-    document.querySelectorAll('#hist-list .hist-item').forEach(function (element) { var cancel = element.querySelector('.hist-cancel-btn'), match = cancel && String(cancel.getAttribute('onclick')).match(/cancelHistory\((\d+)\)/), record = match && histLog[Number(match[1])]; if (!record) return; var details = node('div', 'la-history-detail', record.locationManaged ? historyDetails(record) : ''); var body = element.querySelector('.hi-body'); if (body) body.appendChild(details); if (record.canceled) details.appendChild(node('strong', '', ' · 취소됨')); if (record.isCancellation || record.undoOf) details.appendChild(node('strong', '', ' · 거래 취소 기록')); if (record.canceled || record.canUndo === false) cancel.remove(); });
+    document.querySelectorAll('#hist-list .hist-item').forEach(function (element) { var cancel = element.querySelector('.hist-cancel-btn'), record = cancel && findHistoryRecord(cancel.dataset.histId); if (!record) return; var details = node('div', 'la-history-detail', record.locationManaged ? historyDetails(record) : ''); var body = element.querySelector('.hi-body'); if (body) body.appendChild(details); if (record.canceled) details.appendChild(node('strong', '', ' · 취소됨')); if (record.isCancellation || record.undoOf) details.appendChild(node('strong', '', ' · 거래 취소 기록')); if (record.canceled || record.canUndo === false) cancel.remove(); else cancel.disabled = cancelingHistory; });
     var container = document.getElementById('hist-list'); if (!container || histFilter || !locationHistory.length) return;
     var section = node('section', 'la-location-history'); section.appendChild(node('h3', '', '위치 이동·배정·취소 이력'));
     locationHistory.forEach(function (r) { var item = node('div', 'la-location-history-row'); item.appendChild(node('strong', '', r.name + ' · ' + (r.isCancellation || r.undoOf ? '거래 취소' : {move: '위치 이동', assign: '위치 배정', editLocation: '표시 수정', adjust: '재고 조정', openPackage: '묶음 개봉'}[r.type] || '위치 수정'))); item.appendChild(node('div', 'la-note', new Date(r.time).toLocaleString('ko-KR'))); item.appendChild(node('div', '', historyDetails(r)));
@@ -8400,23 +8601,12 @@ var LocationApp = (function () {
       var hasBarcodelessRegistration = mode === 'in' && pendingIn.some(function (item) {
         return item.isNew && item.nameOnlyRegistration && item.unitRows.some(function (_, index) { return hasPendingAction('in', item, index); });
       });
-      if (!locationCapable) {
-        if (hasBarcodelessRegistration) fail('바코드 없는 새 품목을 저장할 수 있도록 시트 연결을 확인해 주세요.', 'CAPABILITY_UNAVAILABLE');
-        if (mode === 'in') pendingIn.forEach(function (item) {
-          item.unitRows.forEach(function (unit, index) {
-            if (unit.rowIndex || unit.rowId) return;
-            var quantity = target(item, index);
-            if (!quantity.boxQty && !quantity.unitQty) return;
-            var row = pendingRow(item, index, mode);
-            if (row.isNew) { validateInboundSheet(row); validateNewInboundRow(item, row); unit.sheetName = row.sheetName; }
-          });
-        });
-        return await original.commit(mode);
-      }
+      if (!locationCapable) fail('재고 위치를 확인할 수 없습니다. 시트 연결을 확인한 뒤 다시 확정해 주세요.', 'CAPABILITY_UNAVAILABLE');
       var endpoint = sheetUrl;
       if (hasBarcodelessRegistration) await refresh();
       if (sheetUrl !== endpoint) fail('시트 연결이 바뀌었습니다. 품목을 다시 확인해 주세요.', 'ENDPOINT_CHANGED');
       var pending = list(mode).filter(function (item) { return item.unitRows.some(function (_, index) { return hasPendingAction(mode, item, index); }); });
+      if(pending.some(function(item){return item.restoreReview;}))fail('복원된 품목의 재고 또는 도면이 바뀌었습니다. 카드에서 최신 재고를 확인해 주세요.');
       var blocked = pending.filter(function (item) { return pendingSheetReview(mode, item, true); });
       var allowed = pending.filter(function (item) { return blocked.indexOf(item) < 0; });
       if (blocked.length) {
@@ -8437,10 +8627,17 @@ var LocationApp = (function () {
       else toast(e);
     } finally { confirmingPending = false; }
   }
-  async function cancel(idx) {
-    var record = histLog[idx]; if (!record) return original.cancel(idx);
+  var cancelingHistory = false;
+  async function cancel(key) {
+    if (cancelingHistory) return;
+    var record = findHistoryRecord(key); if (!record) return toast('이력이 바뀌었습니다. 다시 눌러 주세요.');
+    key = historyRecordKey(record);
+    cancelingHistory = true;
+    document.querySelectorAll('#hist-list .hist-cancel-btn').forEach(function (control) { control.disabled = true; });
     try {
-      if (!await ensureWriteCapability()) return await original.cancel(idx);
+      if (!await ensureWriteCapability()) fail('시트 연결을 확인한 뒤 이력을 취소해 주세요.', 'CAPABILITY_UNAVAILABLE');
+      record = findHistoryRecord(key);
+      if (!record) fail('이력이 바뀌었습니다. 다시 눌러 주세요.');
       assertWritable();
       if (record.canceled || record.canUndo === false) fail('이미 취소했거나 자동 취소할 수 없는 이력입니다.');
       if (!record.locationManaged) {
@@ -8448,12 +8645,13 @@ var LocationApp = (function () {
         if (matches.some(function (p) { return C.normalizeState(p, layout).locations.some(function (l) { return l.type !== 'unassigned'; }); })) fail('이전 방식의 이력에는 꺼낼 위치가 기록되어 있지 않습니다. 위치별 수량을 확인하고 품목 수정에서 재고를 조정해 주세요.');
         var legacyIds = record.legacyHistoryIds || (record.legacyHistoryId ? [record.legacyHistoryId] : []);
         if (!legacyIds.length) fail('서버에 기록된 이전 이력을 새로 불러온 뒤 취소해 주세요. 로컬에만 있는 이력은 자동으로 되돌릴 수 없습니다.');
-        if (!confirm('[' + record.name + '] 이전 이력에 기록된 수량만 되돌릴까요? 현재 재고가 위치 미등록인 경우에만 처리됩니다.')) return;
+        if (!confirm(historyCancelText(record) + '의 수량만 되돌릴까요? 현재 재고가 위치 미등록인 경우에만 처리됩니다.')) return;
         await submit({action: 'undoLegacyHistory', requestId: uuid(), legacyHistoryIds: legacyIds}, {}); await loadTodayHistory(); renderHistory(); return;
       }
-      if (!confirm('[' + record.name + '] 이 거래의 위치별 수량만 되돌릴까요? 이후의 다른 거래는 유지됩니다.')) return;
+      if (!confirm(historyCancelText(record) + '의 위치별 수량만 되돌릴까요? 이후의 다른 거래는 유지됩니다.')) return;
       await submit({action: 'undoLocationTransaction', requestId: uuid(), originalRequestId: record.locationRequestId || record.requestId, rowIds: record.locationRowIds || [record.rowId]}, {});
     } catch (e) { toast(e); }
+    finally { cancelingHistory = false; renderHistory(); }
   }
   function openSpecificEdit(row) {
     editTarget = identity(row); original.openEdit(row.barcode, row.name, row);
@@ -8910,7 +9108,7 @@ var LocationApp = (function () {
       if (context) editLocationRow(editModal);
       var canWriteLocations = await ensureWriteCapability();
       if (editModal && document.getElementById('prod-edit-modal') !== editModal) return;
-      if (!canWriteLocations) { if (context) fail('현재 연결에서는 위치 재고를 수정할 수 없습니다. 품목 수정 창을 다시 열어 주세요.'); return await original.saveEdit(barcode, name); }
+      if (!canWriteLocations) fail('재고 위치를 확인할 수 없습니다. 시트 연결을 확인한 뒤 품목을 저장해 주세요.');
       assertWritable(); var p = editTarget && resolve(editTarget, editTarget.name); if (!p) fail('품목을 다시 열어 주세요.');
       if (context) {
         p = editLocationRow(editModal);
@@ -8973,7 +9171,7 @@ var LocationApp = (function () {
           var plannedLocations = choice.entries.filter(function (entry) { return entry.qty > 0 || choice.automatic; });
           if (plannedLocations.length === 1 && !plan.remaining.boxQty) initialPlace = plannedLocations[0].location;
         }
-      } else if (!await ensureWriteCapability()) return await original.addUnit(mode, id);
+      } else if (!await ensureWriteCapability()) fail('재고 위치를 확인할 수 없습니다. 시트 연결을 확인해 주세요.');
       var anchor = pendingRow(item, item.unitRows.length - 1, mode), parsed = parseUnit(label), unit = {rowIndex: null, sheetName: sheet(anchor), unitLabel: label, display: parsed.display, unitQty: parsed.qty, qty: 0, stockBox: 0, stockUnit: 0};
       if (mode === 'in') {
         unit.packageAnchor = anchor.packageAnchor || (anchor.isNew ? undefined : identity(anchor));
@@ -8997,7 +9195,7 @@ var LocationApp = (function () {
     try {
       var item = itemBy(mode, id), unit = item && item.unitRows[index];
       if (!unit) return;
-      if (!unit.packageAnchor && !await ensureWriteCapability()) return await original.editUnit(mode, id, index);
+      if (!unit.packageAnchor && !await ensureWriteCapability()) fail('재고 위치를 확인할 수 없습니다. 시트 연결을 확인한 뒤 단위를 변경해 주세요.');
       var answer = prompt('단위 변경 (예: 20개 1박스, 1통, 30정 1박스)', unit.unitLabel || unit.display || '');
       if (answer === null) return;
       var label = answer.trim();
@@ -9031,8 +9229,8 @@ var LocationApp = (function () {
       renderPending(mode);
     } catch (e) { toast(e); }
   }
-  jsonpFetch = async function (url) {
-    var endpoint = sheetUrl, reviewGeneration = sheetReviewGeneration, data = await original.jsonp(url);
+  jsonpFetch = async function (url, timeoutMs) {
+    var endpoint = sheetUrl, reviewGeneration = sheetReviewGeneration, data = await original.jsonp(url, timeoutMs);
     if (endpoint !== sheetUrl) fail('시트 연결이 바뀌었습니다. 새 연결의 목록을 다시 불러와 주세요.', 'ENDPOINT_CHANGED');
     var inventoryRead = /action=getAll(?:&|$)/.test(url);
     if (inventoryRead && data && (data.success || Array.isArray(data.inventorySheets))) {
@@ -9066,6 +9264,7 @@ var LocationApp = (function () {
     loadingEndpoint = endpoint;
     var current = Promise.resolve(pending).then(function () {
       if (endpoint !== sheetUrl) return;
+      restorePendingDraft();
       if (enabled) { syncPending(); decoratePending('in'); decoratePending('out'); if (mode === 'prod') renderProducts(document.getElementById('prod-search') && document.getElementById('prod-search').value || ''); }
       if (layoutFreshness === 'checking') { layoutFreshness = 'stale'; layoutUpdate(); }
       persistDisplayCache(); renderOutbox();
@@ -9096,6 +9295,12 @@ var LocationApp = (function () {
     return openSpecificEdit(matches[0]);
   };
   var oldAdj = adjUnitQtyIdx, oldSet = setUnitQtyIdx, oldExtra = adjExtra, oldSetExtra = setExtra;
+  var oldUpdateName=updateName;
+  updateName=function(m,id,value){oldUpdateName(m,id,value);persistPendingDraft();};
+  window.addEventListener('beforeunload',function(event){
+    if(!pendingIn.length&&!pendingOut.length)return;
+    persistPendingDraft();event.preventDefault();event.returnValue='';
+  });
   adjUnitQtyIdx = function (m, id, i, delta) { if (entryLocked()) return; oldAdj(m, id, i, delta); decoratePending(m); };
   setUnitQtyIdx = function (m, id, i, value) { if (entryLocked()) return; oldSet(m, id, i, value); decoratePending(m); };
   adjExtra = function (m, id, delta) { if (entryLocked()) return; oldExtra(m, id, delta); decoratePending(m); };
