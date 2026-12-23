@@ -7518,8 +7518,8 @@ var LocationApp = (function () {
       if(!source)fail('출고 위치가 변경되었습니다. 다시 선택해 주세요.');
       var allocated=plan.allocations.find(function(entry){return entry.locationId===source.id;});
       var bounds=totalPlan&&outgoingTotalBounds(totalPlan,state,source,kind);
-      var previous=totalPlan&&totalPlan.chosen.find(function(entry){return entry.locationId===source.id;});
-      var initial=bounds?(previous?previous.qty:bounds.max):automatic?1:allocated&&allocated[kind]||1;
+      var initial=automatic?1:allocated&&allocated[kind]||1;
+      if(bounds)initial=totalPlans[kind]?(allocated?allocated[kind]:0):bounds.max;
       var answer=await outgoingLocationQuantity(row,source,kind,initial,automatic,bounds);
       if(!answer||entryLocked()||itemBy('out',item.id)!==item||item.unitRows[index]!==unit)return null;
       var current=pendingRow(item,index,'out'),currentState=operationState(current);
@@ -8511,7 +8511,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.23.2', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.24.1', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
