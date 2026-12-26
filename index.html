@@ -1309,7 +1309,9 @@ function onSearch(m, query) {
   // 시트별 상품을 구분하고 시트에 있는 상품의 백데이터 복사본은 생략한다.
   const seen = new Set();
   const sheetNames = new Set(allSheetProducts.map(p=>p.name));
+  const stocked = m === 'out' ? new Set(allSheetProducts.filter(hasOutgoingStock).map(inventoryProductKey)) : null;
   const unique = allSources.filter(p => {
+    if (stocked && !stocked.has(inventoryProductKey(p))) return false;
     const key=inventoryProductKey(p);
     if (!p.name || seen.has(key) || !(p.sheetName||p.sheet) && sheetNames.has(p.name) && !allSheetProducts.includes(p)) return false;
     seen.add(key);
@@ -1864,24 +1866,35 @@ function inventoryProductUnits(rows) {
   });
 }
 
+function hasOutgoingStock(row) {
+  return Number(row.stockBox) > 0 || Number(row.stockUnit) > 0;
+}
+
 function addPendingInventoryProduct(group, scannedCode, mode, initialQty = 0) {
+  if (mode === 'out' && !group.rows.some(hasOutgoingStock)) {
+    showToast(group.name + ' · 출고할 재고가 없습니다.', 'warn');
+    return;
+  }
   const list = mode === 'in' ? pendingIn : pendingOut;
   const existing = list.find(item => item.source === 'sheet' && item.unitRows.some(unit => group.rows.some(row =>
     (unit.sheetName || '') === (row.sheetName || row.sheet || '') &&
     (unit.rowId && row.rowId ? unit.rowId === row.rowId : unit.rowIndex && unit.rowIndex === row.rowIndex && item.name === row.name)
   )));
   if (existing && existing.unitRows[existing.selectedUnit]) {
-    existing.unitRows[existing.selectedUnit].qty++;
+    if (mode === 'out' && !existing.unitRows[existing.selectedUnit].stockBox && existing.stockUnit > 0) existing.extraUnits++;
+    else existing.unitRows[existing.selectedUnit].qty++;
     renderPending(mode);
     showToast(existing.name + ' +1', 'ok');
     return existing;
   }
   const rows = inventoryProductUnits(group.rows);
-  rows[0].qty = initialQty;
+  const selectedUnit = mode === 'out' ? Math.max(0, rows.findIndex(unit => unit.stockBox > 0)) : 0;
+  const looseOnly = mode === 'out' && !rows[selectedUnit].stockBox;
+  if (!looseOnly) rows[selectedUnit].qty = initialQty;
   const first = group.rows[0];
   lastPendingScanId = Math.max(Date.now(), lastPendingScanId + 1);
   list.unshift({id:lastPendingScanId, barcode:scannedCode || first.barcode || '', name:group.name, memo:first.memo || '', source:'sheet', isNew:false,
-    unitRows:rows, selectedUnit:0, extraUnits:0, stockUnit:rows[0].stockUnit, showAddPanel:false, showLinkPanel:false});
+    unitRows:rows, selectedUnit, extraUnits:looseOnly ? initialQty : 0, stockUnit:rows[0].stockUnit, showAddPanel:false, showLinkPanel:false});
   renderPending(mode);
   showToast('📊 시트에서 찾음', 'ok');
   return list[0];
@@ -1894,11 +1907,11 @@ function newPendingInventoryItem(barcode, name, source = 'new') {
     selectedUnit:0, extraUnits:0, stockUnit:0, showAddPanel:false, showLinkPanel:false};
 }
 
-async function chooseScannedInventoryProduct(groups, barcode) {
+async function chooseScannedInventoryProduct(groups, barcode, mode) {
   if (groups.length < 2) return groups[0];
   if (barcodePickerOpen) return null;
   barcodePickerOpen = true;
-  try { return await LocationUI.pickBarcodeProduct(groups, barcode); }
+  try { return await LocationUI.pickBarcodeProduct(groups, barcode, mode); }
   finally { barcodePickerOpen = false; }
 }
 
@@ -1949,7 +1962,7 @@ async function addScan(rawBarcode, m) {
     }
     if (groups.length) {
       loading.classList.remove('show');
-      const chosen = await chooseScannedInventoryProduct(groups, barcode);
+      const chosen = await chooseScannedInventoryProduct(groups, barcode, m);
       if (chosen) return addPendingInventoryProduct(chosen, corrected ? chosen.rows[0].barcode : barcode, m);
       return;
     }
@@ -1974,7 +1987,7 @@ async function addScan(rawBarcode, m) {
 async function addScanByName(name, m, matches = allSheetProducts.filter(row => row.name === name)) {
   const groups = inventoryProductGroups(matches);
   if (groups.length) {
-    const selected = await chooseScannedInventoryProduct(groups, '');
+    const selected = await chooseScannedInventoryProduct(groups, '', m);
     if (selected) addPendingInventoryProduct(selected, '', m, selected.rows[0].barcode ? 0 : 1);
     return;
   }
@@ -5886,21 +5899,25 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LocationCo
     });
     return dialog.promise;
   }
-  function pickBarcodeProduct(groups, barcode) {
+  function pickBarcodeProduct(groups, barcode, mode) {
     var dialog = modal('품목 선택', barcode ? barcode + ' 바코드가 ' + groups.length + '개 품목에 등록되어 있습니다.' : '같은 이름의 품목이 여러 개 있습니다.');
     groups.forEach(function (group) {
+      // Keep the explicit choice for ambiguous codes even if only one product has stock.
+      if (mode === 'out' && !group.rows.some(hasOutgoingStock)) return;
       var choice = button('', function () { dialog.close(group); }, 'loc-btn loc-location-choice');
       choice.style.display = 'block';
       choice.style.width = '100%';
       choice.style.marginBottom = '8px';
       choice.appendChild(el('strong', '', group.name));
       group.rows.forEach(function (row) {
-        var quantity = (row.unitLabel || '묶음') + ' · 재고 ' + (row.stockBox || 0) + '개';
+        if (mode === 'out' && !hasOutgoingStock(row)) return;
+        var quantity = mode === 'out' && !Number(row.stockBox) ? '' : (row.unitLabel || '묶음') + ' · 재고 ' + (row.stockBox || 0) + '개';
         if (row.stockUnit) quantity += ' · 낱개 ' + row.stockUnit + '개';
         choice.appendChild(el('div', 'loc-muted', quantity));
       });
       dialog.body.appendChild(choice);
     });
+    if (mode === 'out' && !dialog.body.querySelector('.loc-location-choice')) dialog.body.appendChild(el('p', 'loc-muted', '출고할 재고가 없습니다.'));
     dialog.footer.appendChild(button('취소', function () { dialog.close(null); }, 'loc-btn loc-btn-secondary'));
     if (barcode) dialog.footer.appendChild(button('바코드 정리하기', function () {
       dialog.close(null);
@@ -8261,7 +8278,7 @@ var LocationApp = (function () {
       return scan;
     }
     function hasQuantityAt(loc, kind) {
-      return loc[kind] > 0 || plan.needsReview && !loc.orphan && allocations.some(function (entry) { return entry.locationId === loc.id && entry[kind] > 0; });
+      return loc[kind] > 0;
     }
     function counter(parent, id, spoken, current, stock, set) {
       var group = node('div', 'la-out-counter'), input = node('input', 'qs-val');
@@ -8297,7 +8314,7 @@ var LocationApp = (function () {
     if (row.mergedLoose === true && index === looseIndex) {
       inboundKinds.forEach(function (kind) {
         var available = state.locations.filter(function (loc) { return hasQuantityAt(loc, kind); });
-        if (kind === 'unitQty' && !available.length && !totals.unitQty) return;
+        if (!available.length && !totals[kind]) return;
 
         var unitName = kind === 'boxQty' ? (row.unitLabel || '묶음') : '낱개';
         var unit = node('section', 'la-out-unit'); unit.setAttribute('data-quantity-kind', kind);
@@ -8359,10 +8376,10 @@ var LocationApp = (function () {
         container.appendChild(line);
       });
       var other = state.locations.filter(function (loc) { return sources.indexOf(loc) < 0; });
-      other.filter(function (loc) { return !sources.length || loc.orphan; }).forEach(function (loc) {
+      other.filter(function (loc) { return loc.orphan && (loc.boxQty > 0 || loc.unitQty > 0); }).forEach(function (loc) {
         container.appendChild(locationViewHeading('out', item, index, row, C.viewLabel(loc, layout)));
       });
-      if (!state.locations.length) {
+      if (!state.locations.length && (totals.boxQty || totals.unitQty)) {
         var emptyHeading = locationViewHeading('out', item, index, row, '현재 재고 없음');
         emptyHeading.classList.add('la-out-stock-empty');
         container.appendChild(emptyHeading);
@@ -8768,7 +8785,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.26.4', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.26.5', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
