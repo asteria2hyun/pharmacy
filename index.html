@@ -8744,7 +8744,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.26.2', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.26.3', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
@@ -9616,7 +9616,6 @@ var LocationApp = (function () {
 
     var matches = exactInventoryName(name);
     if (matches.length) {
-      if (!confirm('이미 있는 품목입니다. 이 품목으로 담을까요?')) return;
       clearInventorySearch('in');
       return addScanByName(matches[0].name, 'in', matches);
     }
