@@ -6289,8 +6289,26 @@ var LocationApp = (function () {
   // Each document owns one editable draft. Duplicated tabs may inherit sessionStorage.
   var draftOwner=uuid(), ownerPrefix='phDraftOwner_', draftPrefix='phPendingDraft'+'_';
   var draftPaused=false, draftSelected=false, draftOffered=false, draftLost=false;
+  var recoveryDialog=null, activeDraftLock=null;
+  // A background tab may be suspended longer than the heartbeat interval.
+  function holdDraft(key) {
+    if(typeof navigator==='undefined'||!navigator.locks?.request || activeDraftLock?.key===key)return;
+    var lease={key:key};
+    activeDraftLock=lease;
+    navigator.locks.request('phLive:'+key,{ifAvailable:true},function(lock){
+      if(!lock||lease!==activeDraftLock||draftPaused)return;
+      return new Promise(function(resolve){lease.release=resolve;});
+    }).catch(function(){ /* The localStorage heartbeat still guards this tab. */ });
+  }
+  function useFreshDraftKey(){
+    releaseDraft(PENDING_DRAFT_KEY);
+    draftTabId=uuid();
+    try { sessionStorage.setItem('phPendingDraftTab',draftTabId); } catch(_) {}
+    PENDING_DRAFT_KEY=draftPrefix+draftTabId;
+    pulseDraft();
+  }
   function draftOwnedElsewhere(key) {
-    var owner=readLocalJSON(ownerPrefix+key,{});
+    var owner=readLocalJSON(ownerPrefix+key,{})||{};
     return owner.id && owner.id!==draftOwner && Date.now()-owner.time<120000;
   }
   function pulseDraft() {
@@ -6308,10 +6326,15 @@ var LocationApp = (function () {
         PENDING_DRAFT_KEY=draftPrefix+draftTabId;
         draftRestorePending=false;savedPendingDraft={};
       }
+      if(draftRestorePending||pendingIn.length||pendingOut.length)holdDraft(PENDING_DRAFT_KEY);
       localStorage.setItem(ownerPrefix+PENDING_DRAFT_KEY,JSON.stringify({id:draftOwner,time:Date.now()}));
     } catch(_) {}
   }
   function releaseDraft(key) {
+    if(activeDraftLock?.key===key){
+      if(activeDraftLock.release)activeDraftLock.release();
+      activeDraftLock=null;
+    }
     try{if(readLocalJSON(ownerPrefix+key,{}).id===draftOwner)localStorage.removeItem(ownerPrefix+key);}catch(_){}
   }
   // Never write a backgrounded copy back over a draft another window has claimed.
@@ -6330,12 +6353,13 @@ var LocationApp = (function () {
   window.addEventListener('pagehide',function(){
     if(!draftPaused)persistPendingDraft();
     draftPaused=true;
+    if(recoveryDialog)recoveryDialog.close(null);
     releaseDraft(PENDING_DRAFT_KEY);
   });
   window.addEventListener('pageshow',function(event){
     if(event.persisted && !draftPaused)return;
     if(event.persisted && (pendingIn.length||pendingOut.length)){
-      var latest=readLocalJSON(PENDING_DRAFT_KEY,{});
+      var latest=readLocalJSON(PENDING_DRAFT_KEY,{})||{};
       if(!latest.endpoint||draftOwnedElsewhere(PENDING_DRAFT_KEY)||latest.owner&&latest.owner!==draftOwner){draftLost=true;window.location.reload();return;}
     }
     draftPaused=false;pulseDraft();
@@ -6347,30 +6371,44 @@ var LocationApp = (function () {
   if (draftTabId && window.location && /^https?:$/.test(window.location.protocol)) {
     setInterval(function(){pulseDraft();if(!document.hidden)recoverIdleDraft();},30000);
   }
+  function draftPromptSafe(){
+    return !document.hidden && !draftPaused && !entryLocked() && !picking && !confirmingPending &&
+      !pendingIn.length && !pendingOut.length &&
+      !document.querySelector('.loc-panel,#prod-edit-modal,.camera-wrap.open,[aria-modal="true"],.overlay.open') &&
+      !document.activeElement.matches('input,textarea,select,[contenteditable="true"]');
+  }
   function recoverIdleDraft(){
-    if(draftPaused||draftSelected||draftOffered||draftRestorePending||!checked||!enabled||entryLocked()||pendingIn.length||pendingOut.length)return;
+    if(draftSelected||draftOffered||draftRestorePending||!checked||!enabled||!draftPromptSafe())return;
     draftSelected=true;
-    function findDraft(){
+    async function findDraft(){
       try{
-        if(pendingIn.length||pendingOut.length||draftPaused||entryLocked())return;
+        var activeKeys=new Set();
+        if(typeof navigator!=='undefined' && navigator.locks?.query){
+          try{
+            var locks=await navigator.locks.query();
+            locks.held.forEach(function(lock){activeKeys.add(lock.name);});
+          }catch(_){ /* The heartbeat is still checked when querying Web Locks is unavailable. */ }
+        }
+        if(!draftPromptSafe())return;
         var candidate=null;
         for(var i=0;i<localStorage.length;i++){
           var key=localStorage.key(i);
-          if(!key || key===PENDING_DRAFT_KEY || !(key.startsWith(draftPrefix)||key==='phPendingDraft') || draftOwnedElsewhere(key))continue;
+          if(!key || activeKeys.has('phLive:'+key) || key===PENDING_DRAFT_KEY || !(key.startsWith(draftPrefix)||key==='phPendingDraft') || draftOwnedElsewhere(key))continue;
           var data=readLocalJSON(key,{});
           if(!data||data.endpoint!==sheetUrl||data.version!==1||!validPendingItems(data.in)||!validPendingItems(data.out)||!data.units||!data.drafts||!data.in.length&&!data.out.length)continue;
           if(!candidate||candidate.data.time<data.time)candidate={key:key,data:data};
         }
         if(!candidate)return;
         var source=candidate.key, draft=candidate.data;
-        if(draftOwnedElsewhere(source)||readLocalJSON(source,{}).time!==draft.time)return;
+        var latest=readLocalJSON(source,{})||{};
+        if(draftOwnedElsewhere(source)||latest.time!==draft.time||latest.owner!==draft.owner)return;
         // Keep the same key on transfer so successful commits cannot leave a second copy.
         releaseDraft(PENDING_DRAFT_KEY);
         PENDING_DRAFT_KEY=source;
         draftTabId=source.slice(draftPrefix.length)||uuid();
-        sessionStorage.setItem('phPendingDraftTab',draftTabId);
-        pulseDraft();
+        try{sessionStorage.setItem('phPendingDraftTab',draftTabId);}catch(_){}
         savedPendingDraft=draft;draftRestorePending=true;
+        pulseDraft();
         restorePendingDraft();
       } catch(_){showToast('이전 탭의 미확정 목록을 확인하지 못했습니다.','warn');}
       finally {draftSelected=false;}
@@ -6384,7 +6422,11 @@ var LocationApp = (function () {
     pulseDraft();
     if(draftLost)return false;
     try {
-      if (!pendingIn.length && !pendingOut.length) { localStorage.removeItem(PENDING_DRAFT_KEY); return true; }
+      if (!pendingIn.length && !pendingOut.length) {
+        localStorage.removeItem(PENDING_DRAFT_KEY);
+        releaseDraft(PENDING_DRAFT_KEY);
+        return true;
+      }
       var units = {}, savedDrafts = {};
       ['in','out'].forEach(function(mode){list(mode).forEach(function(item){item.unitRows.forEach(function(unit,index){
         var id=draftKey(mode,item,index), row;
@@ -6406,45 +6448,81 @@ var LocationApp = (function () {
     return Array.isArray(items)&&items.every(function(item){return item&&Number.isSafeInteger(item.id)&&item.id>0&&typeof item.name==='string'&&Array.isArray(item.unitRows)&&item.unitRows.length&&item.unitRows.every(function(unit){return unit&&typeof unit.unitLabel==='string'&&Number.isSafeInteger(unit.qty)&&unit.qty>=0&&Number.isSafeInteger(unit.stockBox)&&Number.isSafeInteger(unit.stockUnit);})&&Number.isSafeInteger(item.extraUnits)&&item.extraUnits>=0;});
   }
   function restorePendingDraft() {
-    if (!checked || !enabled || draftPaused) return;
+    if (!checked || !enabled || draftPaused || recoveryDialog || draftLost) return;
     if (!draftRestorePending) { recoverIdleDraft(); return; }
     var saved=savedPendingDraft;
-    if(saved.endpoint!==sheetUrl){
+    if(!saved||saved.endpoint!==sheetUrl){
+      releaseDraft(PENDING_DRAFT_KEY);
       PENDING_DRAFT_KEY+='_'+productCacheHash(sheetUrl);
-      saved=readLocalJSON(PENDING_DRAFT_KEY,{});
-      if(saved.endpoint!==sheetUrl){draftRestorePending=false;savedPendingDraft={};showToast('이전 시트의 미확정 목록은 별도로 보관했습니다.','warn');return;}
-    }
-    draftRestorePending=false;savedPendingDraft={};
-    if(!saved||saved.version!==1||!validPendingItems(saved.in)||!validPendingItems(saved.out)||!saved.units||!saved.drafts){
-      showToast('미확정 목록 형식을 확인할 수 없어 원본을 별도로 보관했습니다.','warn');
-      draftTabId=uuid();
-      sessionStorage.setItem('phPendingDraftTab',draftTabId);
-      PENDING_DRAFT_KEY=draftPrefix+draftTabId;
+      saved=readLocalJSON(PENDING_DRAFT_KEY,{})||{};
       pulseDraft();
+      if(saved.endpoint!==sheetUrl){draftRestorePending=false;savedPendingDraft={};useFreshDraftKey();showToast('이전 시트의 미확정 목록은 별도로 보관했습니다.','warn');return;}
+    }
+    if(!saved||saved.version!==1||!validPendingItems(saved.in)||!validPendingItems(saved.out)||!saved.units||!saved.drafts){
+      draftRestorePending=false;savedPendingDraft={};
+      showToast('미확정 목록 형식을 확인할 수 없어 원본을 별도로 보관했습니다.','warn');
+      useFreshDraftKey();
       return;
     }
     if(saved.submitted&&(!outbox||outbox.payload.requestId!==saved.submitted.requestId)){
       var submittedMode=saved.submitted.mode,submittedItems=saved.submitted.items||[];
       if(submittedMode==='in'||submittedMode==='out')saved[submittedMode]=saved[submittedMode].filter(function(item){return !submittedItems.includes(String(item.id));});
     }
-    if(!saved.in.length&&!saved.out.length){persistPendingDraft();return;}
-    draftOffered=true;
-    var stamp=new Date(saved.time), old=Date.now()-saved.time>86400000;
-    var prompt=(old?'하루 이상 지난 목록입니다. 수량과 재고를 확인해 주세요.\n':'')+
-      '확정 안 된 입고 '+saved.in.length+'개 품목 · 출고 '+saved.out.length+'개 품목을 복원할까요?'+
-      (Number.isFinite(stamp.getTime())?'\n'+stamp.toLocaleString('ko-KR')+' 저장':'');
-    if(!confirm(prompt)){
-      if(confirm('이 미확정 목록을 버릴까요? 취소하면 다음에 다시 불러올 수 있습니다.')) {
-        localStorage.removeItem(PENDING_DRAFT_KEY);
-      } else {
-        // Retain a declined draft, but give subsequent input a separate key.
-        draftTabId=uuid();
-        sessionStorage.setItem('phPendingDraftTab',draftTabId);
-        PENDING_DRAFT_KEY=draftPrefix+draftTabId;
-        pulseDraft();
-      }
-      persistPendingDraft();return;
+    if(!saved.in.length&&!saved.out.length){
+      draftRestorePending=false;savedPendingDraft={};persistPendingDraft();return;
     }
+    draftOffered=true;
+    presentPendingDraft(saved);
+  }
+  function presentPendingDraft(saved) {
+    var source=PENDING_DRAFT_KEY;
+    var dialog=U.openDialog('미확정 목록이 있습니다');
+    recoveryDialog=dialog;
+    dialog.panel.id='pending-recovery';
+    var stamp=new Date(saved.time);
+    var counts='입고 '+saved.in.length+'개 품목 · 출고 '+saved.out.length+'개 품목';
+    dialog.body.appendChild(node('strong','',counts));
+    dialog.body.appendChild(node('p','la-note',Number.isFinite(stamp.getTime())?
+      stamp.toLocaleString('ko-KR',{year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'})+' 저장':'저장 시각 확인 필요'));
+    if(!Number.isFinite(stamp.getTime())||Date.now()-saved.time>=86400000)
+      dialog.body.appendChild(node('p','la-error','하루 이상 지났거나 저장 시각이 불확실합니다. 불러온 뒤 재고와 입력 수량을 확인해 주세요.'));
+    ['in','out'].forEach(function(mode){
+      var items=saved[mode];
+      if(!items.length)return;
+      var names=items.slice(0,3).map(function(item){return item.name||'상품명 미입력';});
+      dialog.body.appendChild(node('p','la-note',(mode==='in'?'입고':'출고')+' · '+names.join(', ')+(items.length>3?' 외 '+(items.length-3)+'개':'')));
+    });
+    var later=button('나중에',function(){dialog.close('later');},'loc-btn loc-btn-secondary');
+    var discard=button('버리기',function(){
+      if(confirm(counts+' 목록을 버릴까요? 이 기기에서 다시 불러올 수 없습니다.'))dialog.close('discard');
+    },'loc-btn loc-btn-secondary');
+    discard.style.color='var(--red)';
+    var load=button('불러오기',function(){dialog.close('load');},'loc-btn loc-btn-primary');
+    dialog.footer.append(discard,later,load);
+    later.focus();
+    dialog.promise.then(function(action){
+      recoveryDialog=null;
+      if(draftPaused)return;
+      var latest=readLocalJSON(source,{})||{};
+      draftRestorePending=false;savedPendingDraft={};
+      if(source!==PENDING_DRAFT_KEY||draftOwnedElsewhere(source)||latest.time!==saved.time||latest.owner!==saved.owner||
+          sheetUrl!==saved.endpoint||pendingIn.length||pendingOut.length||!checked||!enabled){
+        useFreshDraftKey();
+        showToast('목록이나 연결 상태가 바뀌었습니다. 미확정 목록을 보관했습니다.','warn');
+        return;
+      }
+      if(action==='discard'){
+        try{localStorage.removeItem(source);}catch(_){showToast('목록을 지우지 못했습니다. 기기 저장 공간을 확인해 주세요.','warn');}
+        useFreshDraftKey();
+      }else if(action==='load'){
+        restoreDraftItems(saved);
+      }else{
+        useFreshDraftKey();
+        showToast('목록을 보관했습니다. 다음에 앱을 열 때 다시 불러올 수 있습니다.','ok');
+      }
+    }).catch(toast);
+  }
+  function restoreDraftItems(saved) {
     ['in','out'].forEach(function(mode){
       var restored=saved[mode].filter(function(item){return !list(mode).some(function(existing){return existing.id===item.id;});});
       if(mode==='in')pendingIn=restored.concat(pendingIn);else pendingOut=restored.concat(pendingOut);
@@ -6460,9 +6538,11 @@ var LocationApp = (function () {
       });
     });
     renderPending('in');renderPending('out');
+    if(mode==='in'&&!pendingIn.length&&pendingOut.length)goMode('out');
+    if(mode==='out'&&!pendingOut.length&&pendingIn.length)goMode('in');
   }
   function count(n) { n = Number(n || 0); if (!Number.isSafeInteger(n) || n < 0) fail('수량은 0 이상의 정수로 입력해 주세요.'); return n; }
-  function entryLocked() { return busy || !!outbox || outboxCorrupt || draftLost; }
+  function entryLocked() { return !!recoveryDialog || busy || !!outbox || outboxCorrupt || draftLost; }
   function looseUnitIndex(item) {
     if (item.unitRows.length < 2) return 0;
     var merged = item.unitRows.findIndex(function (unit) {
@@ -8664,7 +8744,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.26.1', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.26.2', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
@@ -8728,7 +8808,7 @@ var LocationApp = (function () {
     return typeof loc.label === 'string' && loc.label.trim() || '위치 이름 확인 필요';
   }
   function historyDetails(record) {
-    return (Array.isArray(record.locationChanges) ? record.locationChanges : []).map(function (loc) {
+    var summary = (Array.isArray(record.locationChanges) ? record.locationChanges : []).map(function (loc) {
       try {
         if (record.type === 'in' && loc.type === 'unassigned' && !record.isCancellation && !record.undoOf && (loc.boxQty > 0 || loc.unitQty > 0)) {
           var unassigned = [];
@@ -8743,6 +8823,7 @@ var LocationApp = (function () {
         return parts.length ? name + ' · ' + parts.join(' / ') : name;
       } catch (_) { return '위치 기록 확인 필요'; }
     }).join(' · ');
+    return [record.reason,summary].filter(Boolean).join(' · ');
   }
   function decorateHistory() {
     if (!enabled) return;
@@ -9062,7 +9143,23 @@ var LocationApp = (function () {
       modal._laEditContext.section.appendChild(section);
       return;
     }
-    if (review.legacy) section.appendChild(node('p','la-note','반영하면 차이만큼 위치 미등록 재고가 바뀝니다. 미등록 재고가 부족하면 되돌린 뒤 위치 수정에서 조정해 주세요.'));
+    var shortage = [];
+    if (review.legacy && reviewableCounts(review)) {
+      var loose = anchor.locationState.locations.find(function (loc) { return loc.id === C.UNASSIGNED_ID; });
+      inboundKinds.forEach(function (kind) {
+        var difference = review.counts[kind] - Number(kind==='boxQty'?anchor.stockBox:anchor.stockUnit);
+        var available = loose ? loose[kind] : 0;
+        if (available + difference < 0) shortage.push((kind==='boxQty'?anchor.unitLabel:'낱개')+' · 위치 미등록 '+available+'개, '+(-available-difference)+'개 부족');
+      });
+      if (shortage.length) {
+        section.appendChild(node('p','la-error',shortage.join(' / ')));
+        section.appendChild(node('p','la-note','지정 위치의 재고는 자동으로 차감할 수 없습니다. 위치와 실물을 확인하고, 시트 값을 되돌린 뒤 위치별 수량을 조정해 주세요.'));
+        var inspect = button('현재 위치 확인',function(){return openEditLocation(modal,false,inspect);});
+        section.appendChild(inspect);
+      } else {
+        section.appendChild(node('p','la-note','반영하면 차이만큼 위치 미등록 재고가 바뀝니다. 되돌리면 시트 수량을 기존 앱 수량으로 복원합니다.'));
+      }
+    }
     var list = node('ul', 'la-sheet-review-changes');
     (review.changes || []).forEach(function (change) {
       list.appendChild(node('li', '', (label[change.field] || change.field) + ' · 기존 ' + sheetReviewValue(change.original) + ' → 시트 ' + sheetReviewValue(change.sheetValue)));
@@ -9074,8 +9171,12 @@ var LocationApp = (function () {
     var apply = button('반영', function () { return reconcileSheetRow(modal, 'apply', review.snapshot); });
     restore.setAttribute('aria-label', '시트 직접 수정 되돌리기');
     apply.setAttribute('aria-label', '시트 직접 수정 반영');
-    restore.disabled = entryLocked(); apply.disabled = !allowed || entryLocked();
-    if (allowed) apply.classList.add('la-selected');
+    if (review.legacy) {
+      restore.textContent = '앱 수량으로 되돌리기';
+      apply.textContent = '시트 수량 반영';
+    }
+    restore.disabled = entryLocked(); apply.disabled = !allowed || !!shortage.length || entryLocked();
+    if (allowed && !shortage.length) apply.classList.add('la-selected');
     actions.append(restore, apply); section.appendChild(actions);
     modal._laEditContext.section.appendChild(section);
   }
