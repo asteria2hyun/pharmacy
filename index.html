@@ -1117,7 +1117,7 @@ function inventoryStatus(endpoint, status, message) {
   if (!message && status !== 'failed') return;
   const notice = document.createElement('div');
   notice.id = 'inventory-feedback';
-  const failed = status === 'failed';
+  const failed = status === 'failed' || status === 'data-error';
   notice.className = 'la-new-version';
   notice.setAttribute('role', failed ? 'alert' : 'status');
   if (failed) {
@@ -1125,7 +1125,7 @@ function inventoryStatus(endpoint, status, message) {
     const last = readLocalJSON('phInventorySuccess', {}) || {};
     const when = last.endpoint === endpoint && Number.isFinite(last.time) && cacheReady ?
       ' · 마지막 성공 '+new Date(last.time).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+' 기준' : '';
-    notice.textContent = '최신 재고를 못 받았습니다. '+message+when+' ';
+    notice.textContent = (status==='data-error'?'재고 데이터 오류 · ':'최신 재고를 못 받았습니다. ')+message+when+' ';
     const retry = document.createElement('button');
     retry.type='button'; retry.textContent='다시 시도';
     retry.style.cssText='padding:7px 12px;border-radius:8px;color:inherit;background:white;border:1px solid currentColor';
@@ -1147,7 +1147,7 @@ async function loadAllProducts() {
     if (!data || !data.success || !Array.isArray(data.products)) {
       const detail = data && data.details || {};
       const where = [detail.sheetName, detail.rowIndex && detail.rowIndex+'행', detail.name].filter(Boolean).join(' ');
-      throw new Error((data && data.message || '시트 응답을 확인해 주세요.')+(where?' ('+where+')':''));
+      throw Object.assign(new Error((data && data.message || '시트 응답을 확인해 주세요.')+(where?' ('+where+')':'')), {code:data && data.code});
     }
     {
       // 요청이 도는 동안 입출고/취소가 있었으면 이 응답은 그 이전 스냅샷이다.
@@ -1162,15 +1162,18 @@ async function loadAllProducts() {
         localStorage.setItem('phProductCache', JSON.stringify(data.products));
         localStorage.setItem('phInventorySuccess', JSON.stringify({endpoint,time:Date.now()}));
       } catch (_) { /* 저장 공간이 부족해도 수신한 재고는 계속 사용한다. */ }
-      inventoryStatus(endpoint,'ready',data.inventoryNotice || '');
+      const issues = data.products.filter(row => row.dataError || row.sheetReview);
+      const notice = issues.length ? '재고 확인 필요 '+issues.length+'개 · 품목 탭에서 [시트 확인 필요]를 눌러 주세요.' : '';
+      inventoryStatus(endpoint, issues.length ? 'review' : 'ready', [data.inventoryNotice, notice].filter(Boolean).join(' '));
       // 최신 재고 반영 후 대시보드가 떠 있으면 재고주의 리스트 갱신
       if(document.getElementById('dash-in-count')) renderDashboard();
     }
   } catch(e) {
-    inventoryStatus(endpoint,'failed',/timeout|시간 초과/i.test(e.message)?'조회 시간이 초과되었습니다.':e.message);
+    const invalid = /^(LOCATION_|INVALID_(STOCK|LOCATION)|INVENTORY_|DUPLICATE_LOCATION)/.test(e.code || '');
+    inventoryStatus(endpoint,invalid?'data-error':'failed',/timeout|시간 초과/i.test(e.message)?'조회 시간이 초과되었습니다.':e.message);
   }
-  // 캐시 로드 완료 표시
-  cacheReady = true;
+  // A failed first read has no cached inventory to display.
+  cacheReady = cacheReady || allSheetProducts.length > 0 || ['ready','review'].includes(inventoryHealth.status);
 }
 
 function jsonpFetch(url, timeoutMs = 10000) {
@@ -2729,9 +2732,10 @@ function saveUrl(){
 function updateSheetStatus(){
   const status = inventoryHealth && inventoryHealth.endpoint===sheetUrl ? inventoryHealth.status : 'idle';
   const dot=document.getElementById('sheetDot'), label=document.getElementById('sheetTxt');
+  const failed = status==='failed'||status==='data-error';
   dot.className='dot'+(status==='ready'?' on':'');
-  dot.style.backgroundColor=label.style.color=status==='failed'?'#b91c1c':'';
-  label.textContent=!sheetUrl?'시트 연결':status==='failed'?'최신 아님':status==='ready'?'시트 연결됨':'재고 확인 중';
+  dot.style.backgroundColor=label.style.color=failed?'#b91c1c':status==='review'?'#b45309':'';
+  label.textContent=!sheetUrl?'시트 연결':status==='data-error'?'재고 오류':status==='review'?'재고 확인 필요':status==='failed'?(cacheReady?'캐시 조회 중':'통신 오류'):status==='ready'?'시트 연결됨':'재고 확인 중';
 }
 
 // ═══════════════════════════════════════
@@ -6380,10 +6384,11 @@ var LocationApp = (function () {
       if(!latest.endpoint||draftOwnedElsewhere(PENDING_DRAFT_KEY)||latest.owner&&latest.owner!==draftOwner){draftLost=true;window.location.reload();return;}
     }
     draftPaused=false;pulseDraft();
+    if(event.persisted)resumeInventory();
   });
   document.addEventListener('visibilitychange',function(){
     if(document.hidden)persistPendingDraft();
-    else if(!draftPaused){pulseDraft();recoverIdleDraft();}
+    else if(!draftPaused){pulseDraft();recoverIdleDraft();resumeInventory();}
   });
   if (draftTabId && window.location && /^https?:$/.test(window.location.protocol)) {
     setInterval(function(){pulseDraft();if(!document.hidden)recoverIdleDraft();},30000);
@@ -6919,6 +6924,11 @@ var LocationApp = (function () {
   }
   function storeOutbox(value) {
     if (value) {
+      // A request from a different tab must not replace the pending receipt.
+      var existing;
+      try { existing = localStorage.getItem(OUTBOX_KEY); }
+      catch (_) { fail('기기 보관 기록을 확인하지 못했습니다. 브라우저 저장 공간을 확인해 주세요.', 'LOCAL_STORAGE_FAILED'); }
+      if (existing) fail('다른 탭에서 저장을 처리 중입니다. 해당 탭에서 저장 결과를 확인해 주세요.', 'PENDING_REQUEST');
       try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(value)); }
       catch (_) {
         saveHistoryLocal(true);
@@ -6927,6 +6937,15 @@ var LocationApp = (function () {
       }
       outbox = value;
       return true;
+    }
+    try {
+      var stored = localStorage.getItem(OUTBOX_KEY);
+      if (stored && outbox && !outboxCorrupt && JSON.parse(stored).payload.requestId !== outbox.payload.requestId) {
+        fail('다른 탭의 저장 요청이 보관돼 있습니다. 새로고침해 주세요.', 'PENDING_REQUEST');
+      }
+    } catch (err) {
+      if (err.code === 'PENDING_REQUEST') throw err;
+      throw saveUncertain(true);
     }
     outbox = null;
     outboxCorrupt = false;
@@ -7123,6 +7142,73 @@ var LocationApp = (function () {
     }
     return data;
   }
+  // The transaction journal and stock rows are written in one Sheets batch.
+  // Require the matching history and validated stock before releasing a pending receipt.
+  function verifyStockSave(current, products, history, liveRead) {
+    var payload=current.payload;
+    if(payload.action!=='locationTransaction'||!current.context||!['in','out'].includes(current.context.mode))return;
+    if(!Array.isArray(products)||!Array.isArray(history))throw saveUncertain(true);
+    var entries=history.filter(function(h){return h.requestId===payload.requestId;});
+    if(entries.length!==payload.changes.length)throw saveUncertain(true);
+    payload.changes.forEach(function(change,index){
+      var op=change.operation, h=entries.find(function(e){return e.id===payload.requestId+':'+index;});
+      if(!h || !h.rowId || h.type!==op.kind || (sheet(change.row) && h.sheetName!==sheet(change.row)))throw saveUncertain(true);
+      if(change.row.rowId && change.row.rowId!==h.rowId)throw saveUncertain(true);
+      var row=products.find(function(p){return p.rowId===h.rowId&&sheet(p)===h.sheetName;});
+      if(!row||!row.locationState||row.sheetReview||row.dataError||row.locationState.rowId!==h.rowId)throw saveUncertain(true);
+      try { C.normalizeStateForView(row,layout); } catch (_) { throw saveUncertain(true); }
+      // Another device may have moved stock after this receipt was issued.
+      if(!liveRead && (row.stockBox!==h.newStock||row.stockUnit!==h.newStockUnit))throw saveUncertain(true);
+      if(!Array.isArray(h.locationChanges)||![h.prevStock,h.prevStockUnit,h.newStock,h.newStockUnit].every(Number.isSafeInteger))throw saveUncertain(true);
+      var delta=h.locationChanges.reduce(function(sum,loc){
+        sum.boxQty+=loc.boxQty;sum.unitQty+=loc.unitQty;return sum;
+      },{boxQty:0,unitQty:0});
+      if(delta.boxQty!==h.newStock-h.prevStock||delta.unitQty!==h.newStockUnit-h.prevStockUnit)throw saveUncertain(true);
+      if(op.kind==='in'||op.kind==='out'){
+        var sign=op.kind==='in'?1:-1;
+        if(h.newStock-h.prevStock!==sign*op.totals.boxQty || h.newStockUnit-h.prevStockUnit!==sign*op.totals.unitQty)throw saveUncertain(true);
+      }
+    });
+  }
+  var resumeInProgress=false, checkAfterSave=false;
+  async function resumeInventory(){
+    if(document.hidden||draftPaused||!sheetUrl||resumeInProgress||outboxCorrupt||draftLost||mismatchedOutbox())return;
+    if(busy){checkAfterSave=true;return;}
+    if(recoveryDialog || (!outbox && (picking || confirmingPending || document.querySelector('.loc-panel,#prod-edit-modal,.camera-wrap.open,.overlay.open'))))return;
+    resumeInProgress=true;
+    var current=outbox, endpoint=sheetUrl;
+    try {
+      if(!current){
+        await loadAllProducts();
+        return;
+      }
+      // A return from a call must never submit an uncommitted operation.
+      busy=true;renderOutbox();
+      if(!['in','out'].includes(current.context?.mode)||current.payload.action!=='locationTransaction'){
+        await loadAllProducts();
+        return;
+      }
+      var receipt=await original.jsonp(endpoint+'?action=getLocationHistory&days=7',20000).catch(function(){return null;});
+      if(current!==outbox||endpoint!==sheetUrl||draftPaused)return;
+      await loadAllProducts();
+      if(!checked||current!==outbox||endpoint!==sheetUrl||draftPaused||recoveryDialog)return;
+      if(!receipt||!receipt.success||!Array.isArray(receipt.locationHistory))throw saveUncertain(true);
+      var history=receipt.locationHistory.filter(function(h){return h.requestId===current.payload.requestId;});
+      if(!history.length)throw saveUncertain(true);
+      verifyStockSave(current,allSheetProducts,history,true);
+      var stored=readLocalJSON(OUTBOX_KEY,{});
+      if(stored?.payload?.requestId!==current.payload.requestId || stored.endpoint!==endpoint)throw saveUncertain(true);
+      var cleared=storeOutbox(null);
+      if(draftRestorePending){hideDraftLinks();draftOffered=false;restorePendingDraft();}
+      await finishStored({success:true,requestId:current.payload.requestId,history:history,products:[],replayed:true},current,cleared);
+    }catch(_){
+      if(outbox)showToast('저장 여부가 불확실합니다. 저장 결과 확인을 눌러 주세요.','warn');
+    }finally{
+      resumeInProgress=false;
+      if(current){busy=false;renderOutbox();}
+    }
+  }
+  window.addEventListener('online',resumeInventory);
   async function sendStored() {
     if (!outbox || outboxCorrupt) fail('확인할 저장 요청이 없습니다.');
     if (busy) fail('저장 결과를 확인하고 있습니다.');
@@ -7131,30 +7217,35 @@ var LocationApp = (function () {
     var current = clone(outbox);
     try {
       var data = await requestSave(current.endpoint, current.payload, true);
-      if (data.success && data.requestId !== current.payload.requestId) throw saveUncertain(true);
+      if (current.endpoint !== sheetUrl || (data.success && data.requestId !== current.payload.requestId)) throw saveUncertain(true);
       if (data.success) {
+        verifyStockSave(current,data.products,data.history,false);
         var cleared = storeOutbox(null);
         return await finishStored(data, current, cleared);
       }
-      if (data.retryable !== true && data.code !== 'SAVE_UNCERTAIN' && data.code !== 'BUSY') {
-        storeOutbox(null);
-        persistPendingDraft();
-        var layoutConflict = current.payload.action === 'saveWarehouseLayout' &&
-          (data.code === 'LAYOUT_REVISION_CONFLICT' || data.code === 'CONFLICT');
-        var reviewError = data.code === 'INVENTORY_REVIEW_REQUIRED' || data.code === 'INVENTORY_REVIEW_STALE';
-        if (reviewError) {
-          var rejected = markRejectedReview(current.payload, data.details);
-          try { await refresh(); } catch (_) { redraw(); }
-          var productName = data.details && data.details.productName || rejected && rejected.name;
-          if (productName) throw Object.assign(new Error(productName.trim() + ': 시트 확인 필요'), {code: data.code, details: data.details});
-        } else if (!layoutConflict) {
-          if (!data.details || !(data.details.anchorRowId || data.details.rowIds && data.details.rowIds.length)) markStale();
-          try { await refresh(); } catch (_) {}
-        }
+      if (!data.code || data.retryable === true || ['SAVE_UNCERTAIN','BUSY','SERVER_ERROR','INTERNAL_ERROR','TIMEOUT'].includes(data.code)) {
+        throw saveUncertain(true);
+      }
+      storeOutbox(null);
+      persistPendingDraft();
+      var layoutConflict = current.payload.action === 'saveWarehouseLayout' &&
+        (data.code === 'LAYOUT_REVISION_CONFLICT' || data.code === 'CONFLICT');
+      var reviewError = data.code === 'INVENTORY_REVIEW_REQUIRED' || data.code === 'INVENTORY_REVIEW_STALE';
+      if (reviewError) {
+        var rejected = markRejectedReview(current.payload, data.details);
+        try { await refresh(); } catch (_) { redraw(); }
+        var productName = data.details && data.details.productName || rejected && rejected.name;
+        if (productName) throw Object.assign(new Error(productName.trim() + ': 시트 확인 필요'), {code: data.code, details: data.details});
+      } else if (!layoutConflict) {
+        if (!data.details || !(data.details.anchorRowId || data.details.rowIds && data.details.rowIds.length)) markStale();
+        try { await refresh(); } catch (_) {}
       }
       var rejection = data.code === 'INVENTORY_REVIEW_REQUIRED' ? '시트 확인 필요 · 품목 카드에서 확인해 주세요.' : data.message;
       throw Object.assign(new Error(rejection || '저장하지 못했습니다. 입력 내용을 확인해 주세요.'), {code: data.code, retryable: data.retryable, details: data.details});
-    } finally { busy = false; renderOutbox(); }
+    } finally {
+      busy = false; renderOutbox();
+      if(checkAfterSave){checkAfterSave=false;resumeInventory();}
+    }
   }
   async function submit(payload, context) {
     assertWritable();
@@ -8554,7 +8645,25 @@ var LocationApp = (function () {
     if (!outbox && !outboxCorrupt) return;
     e = node('div', 'la-outbox'); e.id = 'la-outbox'; e.setAttribute('role', 'status');
     var discardable = outboxCorrupt || mismatchedOutbox();
-    e.appendChild(node('span', '', outboxCorrupt ? '보관된 저장 요청이 손상됐습니다.' : mismatchedOutbox() ? '다른 시트 주소로 보관된 요청이 있습니다.' : busy ? '저장 결과 확인 중…' : '결과 확인이 필요한 저장 요청이 있습니다.'));
+    e.appendChild(node('span', '', outboxCorrupt ? '보관된 저장 요청이 손상됐습니다.' : mismatchedOutbox() ? '다른 시트 주소로 보관된 요청이 있습니다.' : busy ? '저장 결과 확인 중…' : '저장 결과 미확인 · 새로 확정하지 말고 기존 요청을 확인해 주세요.'));
+    if(!discardable && !busy){
+      var details=node('details','');
+      details.appendChild(node('summary','','요청 정보'));
+      details.appendChild(node('div','',new Date(outbox.createdAt).toLocaleString('ko-KR')+' · '+outbox.payload.requestId));
+      if(Array.isArray(outbox.payload.changes))outbox.payload.changes.forEach(function(change){
+        var row=change.row,op=change.operation;
+        var line=[row.sheetName,row.rowIndex&&row.rowIndex+'행',row.name,row.rowId,op.kind];
+        if (['in','out'].includes(op.kind) && op.totals) {
+          var sign=op.kind==='in'?1:-1;
+          line.push('포장 '+change.expectedStockBox+' → '+(change.expectedStockBox+sign*op.totals.boxQty));
+          line.push('낱개 '+change.expectedStockUnit+' → '+(change.expectedStockUnit+sign*op.totals.unitQty)+' (예정)');
+        }
+        details.appendChild(node('div','',line.filter(Boolean).join(' · ')));
+      });
+      details.style.cssText='overflow-wrap:anywhere;min-width:0;max-height:24vh;overflow:auto;flex-basis:100%';
+      e.style.flexWrap='wrap';
+      e.appendChild(details);
+    }
     var b = discardable ? button('보관된 요청 버리기', discardOutbox) : button('저장 결과 확인', retry);
     b.disabled = busy; e.appendChild(b);
     document.body.appendChild(e);
@@ -8785,7 +8894,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.26.5', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.27.1', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
@@ -9178,6 +9287,13 @@ var LocationApp = (function () {
     section.setAttribute('aria-label', '시트에서 바뀐 값 확인');
     var label = {barcode:'바코드',name:'품목',unitLabel:'단위',boxQty:'재고',stockBox:'재고',unitQty:'낱개',stockUnit:'낱개',memo:'참고',extraBarcodes:'추가바코드',packSize:'입수'};
     section.appendChild(node('strong', '', (review.sheetName||anchor.sheetName)+' '+(review.rowIndex||anchor.rowIndex)+'행 · '+anchor.name+' · 시트 확인 필요'));
+    if (review.code) {
+      var diagnostic = node('details','la-note');
+      diagnostic.appendChild(node('summary','','오류 정보'));
+      diagnostic.appendChild(node('div','',review.code+' · '+(review.anchorRowId || rowId(anchor))));
+      diagnostic.style.overflowWrap='anywhere';
+      section.appendChild(diagnostic);
+    }
     if (!review.legacy) section.appendChild(node('span','la-note','시트에서 직접 바뀐 값이 있습니다'));
     if (review.blocked) {
       section.appendChild(node('p','la-note','저장된 수량이나 위치 상세를 확인할 수 없습니다. 원본 시트의 해당 행을 확인한 뒤 새로고침해 주세요.'));
@@ -9566,7 +9682,7 @@ var LocationApp = (function () {
       fail('위치 재고 기능을 확인할 수 없습니다. 시트 연결을 다시 확인해 주세요.', 'CAPABILITY_UNAVAILABLE');
     }
     receive(data, inventoryRead);
-    if (data && data.success && inventoryRead) {
+    if (data && data.success && inventoryRead && Array.isArray(data.products)) {
       checked = true; enabled = data.locationEnabled === true; deferredPackageUnit = data.deferredPackageUnit === true; activeEndpoint = endpoint;
       if (Array.isArray(data.products) && reviewGeneration === sheetReviewGeneration) sheetReviewRejections.clear();
       locationCapabilities = data.locationCapabilities && typeof data.locationCapabilities === 'object' ? data.locationCapabilities : {};
@@ -9579,6 +9695,7 @@ var LocationApp = (function () {
   loadAllProducts = function () {
     var endpoint = sheetUrl;
     if (loadingProducts && loadingEndpoint === endpoint) return loadingProducts;
+    var checkOnOpen = !checked && !!outbox && !busy && !resumeInProgress;
     if (activeEndpoint !== endpoint) { enabled = false; checked = false; deferredPackageUnit = false; locationCapabilities = {}; connectedInventorySheets = null; layout = C.defaultLayout(); layoutFreshness = ''; activeEndpoint = endpoint; sheetReviewRejections.clear(); clearLocationDecorations(); }
     if (mismatchedOutbox()) renderOutbox();
     hydrateDisplayCache();
@@ -9589,12 +9706,13 @@ var LocationApp = (function () {
     loadingEndpoint = endpoint;
     var current = Promise.resolve(pending).then(function () {
       if (endpoint !== sheetUrl) return;
-      if (inventoryHealth.status==='failed') checked=false;
+      if (['failed','data-error'].includes(inventoryHealth.status)) checked=false;
       restorePendingDraft();
       if (enabled) { syncPending(); decoratePending('in'); decoratePending('out'); if (mode === 'prod') renderProducts(document.getElementById('prod-search') && document.getElementById('prod-search').value || ''); }
       if (layoutFreshness === 'checking') { layoutFreshness = 'stale'; layoutUpdate(); }
       persistDisplayCache(); renderOutbox();
     }).finally(function () { if (loadingProducts === current) loadingProducts = null; });
+    if(checkOnOpen)current.then(function(){if(checked&&outbox)resumeInventory();}).catch(toast);
     loadingProducts = current; return current;
   };
   renderPending = function (mode) {
