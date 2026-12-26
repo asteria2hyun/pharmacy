@@ -6691,10 +6691,15 @@ var LocationApp = (function () {
       fail(name + ' · ' + unit + ' 단위가 이미 있습니다. 상품명에서 기존 품목을 선택해 주세요.', 'DUPLICATE_PRODUCT');
     }
   }
-  function automaticOutgoingAllocations(state, totals) {
+  function automaticOutgoingAllocations(state, totals, priorityId) {
     var sources = state.locations.filter(function (loc) { return !loc.orphan; });
     var unassigned = sources.find(function (loc) { return loc.type === 'unassigned'; });
     if (unassigned) sources = [unassigned].concat(sources.filter(function (loc) { return loc !== unassigned; }));
+    // Editing the total after scanning a pending assignment should use that place first.
+    if (priorityId) {
+      var preferred = sources.findIndex(function (loc) { return loc.id === priorityId; });
+      if (preferred > 0) sources.unshift(sources.splice(preferred, 1)[0]);
+    }
     var remaining = clone(totals), allocations = [];
     sources.forEach(function (loc) {
       var boxQty = Math.min(remaining.boxQty, loc.boxQty), unitQty = Math.min(remaining.unitQty, loc.unitQty);
@@ -7582,7 +7587,8 @@ var LocationApp = (function () {
     plan.allocations.forEach(function (entry) {
       entries.set(entry.locationId, Object.assign({}, entry, {[kind]: 0}));
     });
-    automaticOutgoingAllocations(state, totals).allocations.forEach(function (entry) {
+    var registered = outboundAssignments(item, index).find(function (entry) { return entry.quantityKind === kind; });
+    automaticOutgoingAllocations(state, totals, registered && registered.location.id).allocations.forEach(function (entry) {
       var existing = entries.get(entry.locationId);
       if (existing) existing[kind] = entry[kind];
       else entries.set(entry.locationId, entry);
@@ -7598,12 +7604,12 @@ var LocationApp = (function () {
   function saveOutgoingAllocations(item, index, row, state, allocations, automaticTotals, scannedLayoutRevision, manualKinds, totalPlans, proposed) {
     allocations = allocations.filter(function (entry) { return entry.boxQty || entry.unitQty; });
     var totals = automaticTotals || allocations.reduce(function (sum, entry) { sum.boxQty += entry.boxQty; sum.unitQty += entry.unitQty; return sum; }, {boxQty: 0, unitQty: 0});
+    var registrations = proposed || outboundAssignments(item, index);
+    if (registrations.length && !outgoingAllocationsFit(state, allocations)) fail('등록 후 재고를 다시 확인해 주세요.');
     var focusedId = document.activeElement && document.activeElement.id;
     item.unitRows[index].qty = totals.boxQty; if (index === looseUnitIndex(item)) item.extraUnits = totals.unitQty;
     var key = draftKey('out', item, index);
-    var registrations=proposed||outboundAssignments(item,index);
     if (registrations.length) {
-      if(!outgoingAllocationsFit(state,allocations))fail('등록 후 재고를 다시 확인해 주세요.');
       drafts[key]={rowKey:draftRowKey(row),revision:state.revision,scannedLayoutRevision:layout.revision,
         outboundAssignments:registrations,operation:{kind:'out',totals:totals,allocations:allocations},
         manualOutgoingKinds:manualKinds||[],outgoingTotalPlans:totalPlans||{},stale:false};
@@ -9081,7 +9087,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.27.2', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.27.3', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
