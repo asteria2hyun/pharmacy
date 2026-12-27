@@ -1919,7 +1919,7 @@ function addPendingInventoryProduct(group, scannedCode, mode, initialQty = 0) {
   list.unshift({id:lastPendingScanId, barcode:scannedCode || first.barcode || '', name:group.name, memo:first.memo || '', source:'sheet', isNew:false,
     unitRows:rows, selectedUnit, extraUnits:looseOnly ? initialQty : 0, stockUnit:rows[0].stockUnit, showAddPanel:false, showLinkPanel:false});
   renderPending(mode);
-  showToast(initialQty ? '📊 시트에서 찾음' : '수량을 입력하세요. 처음 담은 품목은 0개입니다.', initialQty ? 'ok' : 'warn');
+  if (initialQty) showToast('📊 시트에서 찾음', 'ok');
   return list[0];
 }
 
@@ -2140,7 +2140,6 @@ function renderPending(m) {
                 <button onclick="openChangeProduct('${m}','${item.id}')" style="font-size:10px;color:var(--text3);background:var(--surface2);border:1px solid var(--border);border-radius:5px;padding:2px 7px;cursor:pointer;font-family:var(--sans);white-space:nowrap;flex-shrink:0">변경</button>
               </div>`}
           <div class="pi-barcode">${escHtml(item.barcode)||'바코드없음'}</div>
-          ${!item.isNew && !item.unitRows.some(unit=>Number(unit.qty)>0) && !Number(item.extraUnits) ? '<div class="la-note pi-qty-hint">수량을 입력하세요 · 현재 0개</div>' : ''}
           ${srcLabel ? `<span class="pi-source ${srcClass}">${srcLabel}</span>` : ''}
         </div>
         <button class="pi-del-btn" onclick="removeItem('${m}','${item.id}')">✕</button>
@@ -8788,8 +8787,6 @@ var LocationApp = (function () {
     container.querySelectorAll('.la-owned').forEach(function (e) { e.remove(); });
     list(mode).forEach(function (item) {
       var card = document.getElementById('pi-' + item.id); if (!card) return;
-      var hint=card.querySelector('.pi-qty-hint');
-      if (hint) hint.hidden=item.unitRows.some(function(_,i){return hasPendingAction(mode,item,i);});
       var head = node('div', 'la-owned la-item-tools');
       var units = card.querySelector('.pi-units'); if (units) units.insertBefore(head, units.firstChild);
       if(item.reviewMessage){
@@ -9192,7 +9189,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.27.9', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.27.10', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
