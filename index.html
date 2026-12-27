@@ -2021,8 +2021,8 @@ function renderPending(m) {
   container.innerHTML = list.map(item=>{
     const selU = item.unitRows[item.selectedUnit];
     const isOut = m==='out';
-    const srcLabel = item.source==='sheet'?'시트':item.source==='local-file'?'백데이터':item.source==='search'?'검색':'신규';
-    const srcClass = item.source==='sheet'||item.source==='local-file'||item.source==='search'?'local':'new';
+    const srcLabel = item.source==='sheet'?'':item.source==='local-file'?'백데이터':item.source==='search'?'검색':'신규';
+    const srcClass = item.source==='local-file'||item.source==='search'?'local':'new';
 
     // 각 단위 행으로 표시 (탭 없이)
     const allUnitsHtml = item.unitRows.map((u,ui)=>{
@@ -2090,7 +2090,7 @@ function renderPending(m) {
                 <button onclick="openChangeProduct('${m}','${item.id}')" style="font-size:10px;color:var(--text3);background:var(--surface2);border:1px solid var(--border);border-radius:5px;padding:2px 7px;cursor:pointer;font-family:var(--sans);white-space:nowrap;flex-shrink:0">변경</button>
               </div>`}
           <div class="pi-barcode">${escHtml(item.barcode)||'바코드없음'}</div>
-          <span class="pi-source ${srcClass}">${srcLabel}</span>
+          ${srcLabel ? `<span class="pi-source ${srcClass}">${srcLabel}</span>` : ''}
         </div>
         <button class="pi-del-btn" onclick="removeItem('${m}','${item.id}')">✕</button>
       </div>
@@ -9036,7 +9036,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.27.4', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.27.5', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
