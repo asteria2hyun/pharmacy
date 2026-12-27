@@ -58,7 +58,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);min-height:1
 /* Search Box */
 .search-box{flex:1;position:relative}
 .search-input{width:100%;height:100%;min-height:80px;padding:12px;border:2px solid var(--border);border-radius:var(--radius);font-size:13px;font-family:var(--sans);background:var(--surface);outline:none;color:var(--text);resize:none}
-#search-in,#search-out{text-align:center}
+#search-in,#search-out,#prod-search{text-align:center}
 .search-input:focus{border-color:var(--accent)}
 .search-input::placeholder{color:var(--text3)}
 .search-dropdown{position:absolute;top:calc(100% + 4px);left:0;right:0;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);box-shadow:0 4px 20px rgba(0,0,0,.1);z-index:50;max-height:240px;overflow-y:auto;display:none}
@@ -456,7 +456,7 @@ button.loc-shelf{cursor:pointer}.loc-shelf-occupied{background:#f5f3ff;border-co
 .la-legacy-loose-hidden{display:none!important}.la-single-count-edit{grid-template-columns:1fr!important}.la-legacy-loose-notice{flex-basis:100%;color:var(--text2,#536277)}
 .prod-scan-row .scan-btn.prod{min-width:0;border-color:var(--accent);background:var(--accent-bg);color:var(--accent)}
 .prod-scan-row .search-box{min-width:0}
-.prod-scan-row .search-input:not(:placeholder-shown){padding-right:36px}
+.prod-scan-row .search-input:not(:placeholder-shown){padding-inline:36px}
 #prod-search-clear{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:30px;height:36px;border:0;border-radius:6px;background:transparent;color:var(--text2);font:inherit;cursor:pointer}
 .prod-toolbar{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .prod-reload{min-height:36px;padding:6px 13px;border:0;border-radius:var(--radius-sm);background:var(--accent);color:white;font:inherit;cursor:pointer}
@@ -857,7 +857,7 @@ button.loc-shelf{cursor:pointer}.loc-shelf-occupied{background:#f5f3ff;border-co
       <span class="scan-text">품목 스캔</span>
     </button>
     <div class="search-box">
-      <input class="search-input" id="prod-search" aria-label="상품명, 바코드 검색" placeholder="🔍 상품명, 바코드 검색"
+      <input class="search-input" id="prod-search" aria-label="상품명, 바코드 검색" placeholder="상품명 검색"
         oninput="onProdSearch(this.value)" onkeydown="onProdSearchKey(event)" onblur="resetProductReader()" autocomplete="off">
       <button type="button" id="prod-search-clear" onclick="clearProdSearch()" aria-label="검색어 지우기" hidden>✕</button>
       <div id="prod-drop" class="search-dropdown"></div>
@@ -9190,7 +9190,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.27.11', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.27.12', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
