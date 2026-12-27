@@ -630,32 +630,11 @@ button.loc-shelf{cursor:pointer}.loc-shelf-occupied{background:#f5f3ff;border-co
   color: var(--text2, #536277);
   font-weight: 600;
 }
-.la-out-unit {
-  display: grid;
-  flex: 1 1 100%;
-  gap: 5px;
-  min-width: 0;
-}
-.la-out-unit-heading {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 5px;
-  padding-inline: 2px;
+.la-out-unit > .la-in-total-row {
   font-size: 12px;
 }
 .la-out-location-row > .la-out-quantity-line:first-child {
   margin-top: 0;
-}
-.la-out-unit .la-out-stock-empty .la-out-location-label {
-  display: inline-block;
-  min-height: 0;
-  padding: 0;
-  background: transparent;
-  cursor: auto;
-}
-.la-out-unit .la-out-stock-empty .la-note {
-  margin-top: 4px;
 }
 @media (max-width: 420px) {
   .la-in-unit > .la-in-total-row {
@@ -8522,8 +8501,7 @@ var LocationApp = (function () {
     }
     var totals = target(item, index), plan = outgoingPlan(item, index, row, state, totals);
     var allocations = plan.allocations, stock = outgoingStock(state), looseIndex = looseUnitIndex(item);
-    function positionButton(kind, unitName) {
-      var available=state.locations.filter(function(loc){return !loc.orphan&&loc[kind]>0;});
+    function positionButton(kind, unitName, available) {
       if(!available.length)return node('span','la-out-location-label','현재 재고 없음');
       var assignment=planned.find(function(a){return a.quantityKind===kind;});
       var located=available.filter(function(loc){return loc.type!=='unassigned';});
@@ -8551,7 +8529,7 @@ var LocationApp = (function () {
       return loc[kind] > 0;
     }
     function counter(parent, id, spoken, current, stock, set) {
-      var group = node('div', 'la-out-counter'), input = node('input', 'qs-val');
+      var group = node('div', 'la-in-counter la-out-counter'), input = node('input', 'qs-val');
       var minus = button('−', function () { return set(Math.max(0, current - 1)); }, 'qs-btn');
       var plus = button('+', function () { return set(current + 1); }, 'qs-btn');
       input.id = id; input.type = 'number'; input.min = 0; input.max = stock; input.step = 1; input.inputMode = 'numeric'; input.value = current;
@@ -8568,92 +8546,63 @@ var LocationApp = (function () {
         return setOutgoingLocation(item.id, index, loc.id, kind, value);
       });
     }
-    function totalCounter(parent, kind, unitName) {
-      var sources = state.locations.filter(function (loc) { return !loc.orphan && hasQuantityAt(loc, kind); });
+    function totalCounter(parent, kind, unitName, sources) {
       var visible = allocations.reduce(function (sum, entry) {
         return sources.some(function (loc) { return loc.id === entry.locationId; }) ? sum + entry[kind] : sum;
       }, 0);
-      if (sources.length < 2 && visible >= totals[kind]) return;
-      var line = node('div', 'la-out-quantity-line');
-      line.appendChild(node('span', 'la-note', unitName + ' 전체 · 위치 선택 없이 출고 · 재고 ' + stock[kind] + '개'));
-      counter(line, 'la-out-total-' + item.id + '-' + index + '-' + kind, unitName + ' 전체', totals[kind], stock[kind], function (value) {
+      if (sources.length < 2 && visible >= totals[kind]) return false;
+      counter(parent, 'la-out-total-' + item.id + '-' + index + '-' + kind, unitName + ' 전체', totals[kind], stock[kind], function (value) {
         return setOutgoingTotal(item, index, kind, value);
       });
-      parent.appendChild(line);
+      return true;
     }
-    if (row.mergedLoose === true && index === looseIndex) {
-      inboundKinds.forEach(function (kind) {
-        var available = state.locations.filter(function (loc) { return hasQuantityAt(loc, kind); });
-        if (!available.length && !totals[kind]) return;
-
-        var unitName = kind === 'boxQty' ? (row.unitLabel || '묶음') : '낱개';
-        var unit = node('section', 'la-out-unit'); unit.setAttribute('data-quantity-kind', kind);
-        var heading = node('div', 'la-out-unit-heading');
-        heading.appendChild(node('strong', '', unitName));
+    var merged = row.mergedLoose === true && index === looseIndex;
+    inboundKinds.forEach(function (kind) {
+      if (kind === 'unitQty' && index !== looseIndex) return;
+      var available = state.locations.filter(function (loc) { return hasQuantityAt(loc, kind); });
+      if (!available.length && !totals[kind]) return;
+      var sources = available.filter(function (loc) { return !loc.orphan; });
+      var unitName = kind === 'boxQty' ? (row.unitLabel || '묶음') : (merged ? '낱개' : '기존 낱개');
+      var unit = node('section', 'la-out-unit la-in-unit');
+      unit.setAttribute('data-quantity-kind', kind);
+      var total = node('div', 'la-in-total-row');
+      var line = node('div', 'la-in-quantity-line la-out-quantity-line');
+      var description = node('div', 'la-in-quantity-description');
+      var heading = node('div', 'la-in-quantity-heading');
+      var name = node('strong', 'la-in-quantity-name', unitName);
+      name.title = unitName;
+      heading.appendChild(name);
+      if (kind === 'boxQty' || merged) {
         var edit = button('변경', function () {
           return kind === 'boxQty' ? editUnitSafe('out', item.id, index) : editPackSize('out', item.id, index);
-        }, 'la-out-unit-edit');
+        }, 'la-in-unit-edit la-out-unit-edit');
         edit.setAttribute('aria-label', kind === 'boxQty' ? unitName + ' 단위 변경' : '낱개 입수 변경');
         heading.appendChild(edit);
-        if (stock[kind] > 0) heading.appendChild(positionButton(kind,unitName));
-        unit.appendChild(heading);
-        registrationNote(unit,kind);
-        totalCounter(unit, kind, unitName);
-        available.forEach(function (loc, locIndex) {
-          var line = node('div', 'la-out-location-row');
-          if (available.length > 1) line.appendChild(node('span','la-note',C.viewLabel(loc,layout)));
+      }
+      description.append(heading, node('span', 'la-note la-in-unit-stock', '재고 ' + stock[kind] + '개'));
+      line.append(description, positionButton(kind, unitName, sources));
+      var showTotal = totalCounter(line, kind, unitName, sources);
+      if (!showTotal && sources.length === 1) {
+        locationCounter(line, sources[0], 0, kind, '', unitName);
+      }
+      total.appendChild(line);
+      unit.appendChild(total);
+      registrationNote(unit, kind);
+      if (showTotal) unit.appendChild(node('span', 'la-note', '위치별 출고 수량'));
+      available.forEach(function (loc, locIndex) {
+        if (loc.orphan) {
+          unit.appendChild(node('div', 'la-note', C.viewLabel(loc, layout) + ' · 재고 ' + loc[kind] + '개'));
+        } else if (showTotal) {
+          var detail = node('div', 'la-out-location-row');
           var quantityLine = node('div', 'la-out-quantity-line');
-          quantityLine.appendChild(node('span', 'la-note', '재고 ' + loc[kind] + '개'));
-          if (!loc.orphan) locationCounter(quantityLine, loc, locIndex, kind, '', unitName);
-          line.appendChild(quantityLine);
-          unit.appendChild(line);
-        });
-        if (!available.length) {
-          var empty = node('div', 'la-out-location-row la-out-stock-empty');
-          empty.append(node('span', 'la-out-location-label', '현재 재고 없음'), node('span', 'la-note', '재고 0개'));
-          unit.appendChild(empty);
+          quantityLine.appendChild(node('span', 'la-note', C.viewLabel(loc, layout) + ' · 재고 ' + loc[kind] + '개'));
+          locationCounter(quantityLine, loc, locIndex, kind, '', unitName);
+          detail.appendChild(quantityLine);
+          unit.appendChild(detail);
         }
-        container.appendChild(unit);
       });
-    } else {
-      var primary=row.unitLabel||'묶음';
-      if(stock.boxQty>0){
-        var heading=node('div','la-out-location-heading');
-        heading.append(node('strong','',primary),positionButton('boxQty',primary));
-        var edit=button('변경',function(){return editUnitSafe('out',item.id,index);},'la-out-unit-edit');
-        edit.setAttribute('aria-label',primary+' 단위 변경');heading.appendChild(edit);
-        container.appendChild(heading);
-        registrationNote(container,'boxQty');
-      }
-      if(index===looseIndex&&stock.unitQty>0){
-        var looseHeading=node('div','la-out-location-heading');
-        looseHeading.append(node('strong','','기존 낱개'),positionButton('unitQty','기존 낱개'));
-        container.appendChild(looseHeading);
-        registrationNote(container,'unitQty');
-      }
-      totalCounter(container, 'boxQty', row.unitLabel);
-      if (index === looseIndex) totalCounter(container, 'unitQty', '기존 낱개');
-      var sources = state.locations.filter(function (loc) { return !loc.orphan && (hasQuantityAt(loc, 'boxQty') || index === looseIndex && hasQuantityAt(loc, 'unitQty')); });
-      sources.forEach(function (loc, locIndex) {
-        var line = node('div', 'la-out-location-row');
-        if (sources.length>1) line.appendChild(node('span','la-note',C.viewLabel(loc,layout)));
-        [['boxQty', ''], ['unitQty', '기존 낱개']].forEach(function (pair) {
-          if (pair[0] === 'unitQty' && index !== looseIndex || !hasQuantityAt(loc, pair[0])) return;
-          var q = node('div', 'la-out-quantity-line'); q.appendChild(node('span', 'la-note', (pair[1] ? pair[1] + ' ' : '') + '재고 ' + loc[pair[0]] + '개'));
-          locationCounter(q, loc, locIndex, pair[0], pair[1]); line.appendChild(q);
-        });
-        container.appendChild(line);
-      });
-      var other = state.locations.filter(function (loc) { return sources.indexOf(loc) < 0; });
-      other.filter(function (loc) { return loc.orphan && (loc.boxQty > 0 || loc.unitQty > 0); }).forEach(function (loc) {
-        container.appendChild(node('div','la-note',C.viewLabel(loc,layout)));
-      });
-      if (!state.locations.length && (totals.boxQty || totals.unitQty)) {
-        var emptyHeading = node('div','la-out-location-heading','현재 재고 없음');
-        emptyHeading.classList.add('la-out-stock-empty');
-        container.appendChild(emptyHeading);
-      }
-    }
+      container.appendChild(unit);
+    });
     if (index !== looseIndex && hasLegacyLoose(row, state.locations)) container.appendChild(node('div', 'la-note la-legacy-loose-notice', '기존 낱개 재고 ' + row.stockUnit + '개가 별도로 남아 있습니다. 보관 위치와 품목 수정에서 확인할 수 있습니다.'));
     var shortage = outgoingShortages(stock, totals, row);
     if (shortage.length || plan.needsReview) return {shortage: shortage, index: index, review: plan.needsReview && !shortage.length};
@@ -9087,7 +9036,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.27.3', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.27.4', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
