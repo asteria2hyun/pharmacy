@@ -8163,6 +8163,9 @@ var LocationApp = (function () {
         if(!selected){selected={locationId:source.id,boxQty:0,unitQty:0};allocations.push(selected);}
         selected[kind]=answer.quantity;
       }
+      // Full registration can remove the unassigned source from the projected state.
+      // Drop only empty lines before the stock check, as saveOutgoingAllocations does.
+      if(registration)allocations=allocations.filter(function(entry){return entry.boxQty||entry.unitQty;});
       if(!outgoingAllocationsFit(currentState,allocations))fail('출고 위치의 재고가 변경되었습니다. 다시 확인해 주세요.','CONFLICT');
       if(!manualKinds.includes(kind))manualKinds.push(kind);
       saveOutgoingAllocations(item,index,current,currentState,allocations,null,code||registration?revision:undefined,manualKinds,totalPlans,proposed);
@@ -9181,7 +9184,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.27.6', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.27.7', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
