@@ -6411,7 +6411,7 @@ var LocationApp = (function () {
   });
   window.addEventListener('pageshow',function(event){
     if(event.persisted && !draftPaused)return;
-    if(event.persisted && (pendingIn.length||pendingOut.length)){
+    if(event.persisted && hasWorkToRestore()){
       var latest=readLocalJSON(PENDING_DRAFT_KEY,{})||{};
       if(!latest.endpoint||draftOwnedElsewhere(PENDING_DRAFT_KEY)||latest.owner&&latest.owner!==draftOwner){draftLost=true;window.location.reload();return;}
     }
@@ -6482,6 +6482,13 @@ var LocationApp = (function () {
       return item.unitRows.some(function(unit,index){
         var draft=plans[draftKey(mode,item,index)];
         return hasPendingAction(mode,item,index,draft);
+      });
+    });
+  }
+  function hasWorkToRestore() {
+    return ['in','out'].some(function(mode){
+      return list(mode).some(function(item){
+        return item.unitRows.some(function(_,index){return hasPendingAction(mode,item,index);});
       });
     });
   }
@@ -9184,7 +9191,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.27.7', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.27.8', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
@@ -9209,7 +9216,12 @@ var LocationApp = (function () {
         if (!release || !/^v\d{4}\.\d{2}\.\d{2}(?:\.\d+)?$/.test(release.version) || release.version.localeCompare(version,'en',{numeric:true})<=0) return;
         const guard = 'phLatestReload';
         function safeToReload() {
-          return !document.hidden && !entryLocked() && !picking && !confirmingPending && !pendingIn.length && !pendingOut.length &&
+          // A zero-only scan has no recoverable work. Keep active editors and unsaved notes intact.
+          return !document.hidden && !entryLocked() && !picking && !confirmingPending && !hasWorkToRestore() &&
+            !pendingIn.concat(pendingOut).some(function(item){
+              var memo=document.getElementById('memo-'+item.id);
+              return item.isNew || (memo && memo.value!==(item.memo||''));
+            }) &&
             !draftSelected && !loadingProducts && !localStorage.getItem(OUTBOX_KEY) &&
             !document.querySelector('.loc-panel,#prod-edit-modal,.camera-wrap.open,[aria-modal="true"],.overlay.open,.modal.open,.modal.show') &&
             !document.activeElement.matches('input,textarea,select,[contenteditable="true"]');
@@ -9223,8 +9235,8 @@ var LocationApp = (function () {
         }
         if(reloadWhenReady())return;
         var banner = node('div', 'la-new-version', '새 버전이 있습니다. ');
-        var later = button('확정 후 새로고침',function(){
-          if(!safeToReload())return showToast('수량이 없는 카드는 지우고, 진행 중인 작업과 열린 창을 정리하면 자동으로 새로고침됩니다.','warn');
+        var later = button('새로고침',function(){
+          if(!safeToReload())return showToast('작업을 마치고 입력창과 열린 창을 닫으면 자동으로 새로고침됩니다.','warn');
           window.location.reload();
         });
         banner.appendChild(later);
@@ -10033,8 +10045,10 @@ var LocationApp = (function () {
   var oldUpdateName=updateName;
   updateName=function(m,id,value){oldUpdateName(m,id,value);persistPendingDraft();};
   window.addEventListener('beforeunload',function(event){
-    if(draftLost||(!pendingIn.length&&!pendingOut.length))return;
-    persistPendingDraft();event.preventDefault();event.returnValue='';
+    // A locally saved draft survives reload. Never confirm a transaction on exit.
+    if(draftLost || draftPaused || (!pendingIn.length && !pendingOut.length))return;
+    if(persistPendingDraft() || draftLost || !hasWorkToRestore())return;
+    event.preventDefault();event.returnValue='';
   });
   adjUnitQtyIdx = function (m, id, i, delta) { if (entryLocked()) return; oldAdj(m, id, i, delta); decoratePending(m); };
   setUnitQtyIdx = function (m, id, i, value) { if (entryLocked()) return; oldSet(m, id, i, value); decoratePending(m); };
