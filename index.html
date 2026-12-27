@@ -6561,26 +6561,27 @@ var LocationApp = (function () {
     if(!saved.in.length&&!saved.out.length){
       draftRestorePending=false;savedPendingDraft={};draftOffered=false;persistPendingDraft();return;
     }
+    // Keep recovery opt-in. Old work should never occupy the scanner's empty state.
+    var settings=document.getElementById('view-cfg');
+    if(!settings || document.getElementById('la-device-backup'))return;
     draftOffered=true;
-    ['in','out'].forEach(function(mode){
-      var empty=document.getElementById(mode+'-empty');
-      if(empty.querySelector('.draft-link'))return;
-      var link=button('이전 미확정 목록 보기 ('+(saved.in.length+saved.out.length)+')',function(){
-        if(busy||draftLost||recoveryDialog||pendingIn.length||pendingOut.length||draftPaused)return;
-        if(!checked||!enabled)return toast('시트 연결을 확인해 주세요.');
-        hideDraftLinks();
-        presentPendingDraft(saved);
-      },'loc-btn loc-btn-secondary draft-link');
-      link.style.marginTop='14px';
-      empty.appendChild(link);
-    });
+    var link=button('이 기기에 보관된 작업 확인',function(){
+      if(entryLocked()||draftPaused)return;
+      if(pendingIn.length||pendingOut.length)return toast('현재 목록을 정리한 뒤 다시 열어 주세요.');
+      if(!checked||!enabled)return toast('시트 연결을 확인해 주세요.');
+      hideDraftLinks();
+      presentPendingDraft(saved);
+    },'la-button');
+    link.id='la-device-backup';
+    settings.appendChild(link);
   }
   function hideDraftLinks(){
-    document.querySelectorAll('.draft-link').forEach(function(link){link.remove();});
+    var link=document.getElementById('la-device-backup');
+    if(link)link.remove();
   }
   function presentPendingDraft(saved) {
     var source=PENDING_DRAFT_KEY;
-    var dialog=U.openDialog('미확정 목록이 있습니다');
+    var dialog=U.openDialog('기기에 보관된 작업');
     recoveryDialog=dialog;
     dialog.panel.id='pending-recovery';
     var stamp=new Date(saved.time);
@@ -6686,7 +6687,8 @@ var LocationApp = (function () {
     });
     if(checking.length)warnRestoredTransactions(checking);
     renderPending('in');renderPending('out');
-    if(mode==='in'&&!pendingIn.length&&pendingOut.length)goMode('out');
+    if(mode==='cfg')goMode(pendingIn.length?'in':'out');
+    else if(mode==='in'&&!pendingIn.length&&pendingOut.length)goMode('out');
     if(mode==='out'&&!pendingOut.length&&pendingIn.length)goMode('in');
   }
   function count(n) { n = Number(n || 0); if (!Number.isSafeInteger(n) || n < 0) fail('수량은 0 이상의 정수로 입력해 주세요.'); return n; }
@@ -7395,8 +7397,7 @@ var LocationApp = (function () {
     var current=outbox, endpoint=sheetUrl;
     try {
       if(!current){
-        if (checked && !pendingIn.length && !pendingOut.length && !draftRestorePending &&
-            !document.querySelector('.draft-link') && Date.now()-lastInventoryRead < 15000) return;
+        if (checked && !pendingIn.length && !pendingOut.length && Date.now()-lastInventoryRead < 15000) return;
         await loadAllProducts();
         return;
       }
@@ -9191,7 +9192,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.27.8', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.27.9', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
