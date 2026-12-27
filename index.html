@@ -58,6 +58,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);min-height:1
 /* Search Box */
 .search-box{flex:1;position:relative}
 .search-input{width:100%;height:100%;min-height:80px;padding:12px;border:2px solid var(--border);border-radius:var(--radius);font-size:13px;font-family:var(--sans);background:var(--surface);outline:none;color:var(--text);resize:none}
+#search-in,#search-out{text-align:center}
 .search-input:focus{border-color:var(--accent)}
 .search-input::placeholder{color:var(--text3)}
 .search-dropdown{position:absolute;top:calc(100% + 4px);left:0;right:0;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);box-shadow:0 4px 20px rgba(0,0,0,.1);z-index:50;max-height:240px;overflow-y:auto;display:none}
@@ -9189,7 +9190,7 @@ var LocationApp = (function () {
     }
   }
   function decorateReleaseInfo() {
-    var version = 'v2026.12.27.10', subtitle = document.querySelector('.logo-sub');
+    var version = 'v2026.12.27.11', subtitle = document.querySelector('.logo-sub');
     if (subtitle) { subtitle.textContent = version; subtitle.classList.add('la-release-version'); subtitle.setAttribute('title', '출시 버전 ' + version); }
     var settings = document.getElementById('view-cfg');
     if (settings && !document.getElementById('la-release-info')) {
